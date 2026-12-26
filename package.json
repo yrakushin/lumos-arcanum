@@ -1,0 +1,25 @@
+{
+  "name": "lumos-arcanum",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Secret card for local AI chats. Values stay out of the model and the transcript.",
+  "type": "module",
+  "license": "SUL-1.0",
+  "bin": {
+    "lumos-arcanum": "./src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "install-local": "node scripts/install.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "@modelcontextprotocol/sdk": "^1.30.1",
+    "playwright": "^1.57.0",
+    "zod": "^3.25.76"
+  }
+}

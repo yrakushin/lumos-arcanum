@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lumos Arcanum</title>
+  <style>
+    :root {
+      --ink: #12161c;
+      --panel: #1c232c;
+      --line: #31404c;
+      --brass: #c6a15b;
+      --paper: #e8e2d6;
+      --muted: #8b938c;
+      --danger: #b85c4a;
+      --ok: #7d9a78;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      background: var(--ink);
+      color: var(--paper);
+      font: 15px/1.45 "Avenir Next", "Gill Sans", "Segoe UI", sans-serif;
+    }
+    body { display: flex; justify-content: center; }
+    .card {
+      position: relative;
+      width: min(440px, 100%);
+      min-height: 100%;
+      padding: 18px 18px 16px 20px;
+      border-left: 3px solid var(--brass);
+      background:
+        linear-gradient(180deg, rgba(198,161,91,.08), transparent 42%),
+        var(--panel);
+    }
+    .close {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 20px;
+      cursor: pointer;
+    }
+    .close:hover, .close:focus-visible { color: var(--paper); outline: 1px solid var(--brass); }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin: 0 28px 12px 0;
+    }
+    .seal {
+      width: 11px;
+      height: 11px;
+      border: 1.5px solid var(--brass);
+      transform: rotate(45deg);
+      flex: none;
+    }
+    h1 {
+      margin: 0;
+      font: 22px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, serif;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    .lang {
+      margin-left: auto;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font: inherit;
+    }
+    p.reason, p.note, .status { color: var(--muted); margin: 0 0 12px; }
+    label { display: block; margin: 10px 0 4px; color: var(--paper); }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      background: var(--ink);
+      color: var(--paper);
+      font: inherit;
+    }
+    input:focus, select:focus { outline: 1px solid var(--brass); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row input { flex: 1; }
+    .ghost, .primary, .danger {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--paper);
+      padding: 8px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .primary { background: var(--brass); color: var(--ink); border-color: var(--brass); }
+    .danger { border-color: var(--danger); color: #f0cfc8; }
+    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    .hidden { display: none; }
+    .error { color: #f0cfc8; min-height: 1.2em; }
+    .ok { color: var(--ok); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <button class="close" id="close" type="button" aria-label="Close">×</button>
+    <div class="brand">
+      <span class="seal" aria-hidden="true"></span>
+      <h1>Lumos Arcanum</h1>
+      <button class="lang" id="lang" type="button">RU</button>
+    </div>
+    <p class="reason" id="reason"></p>
+    <p class="error" id="error"></p>
+
+    <section id="create" class="hidden">
+      <p class="note" data-i18n="createNote">Create a vault password. If you forget it, saved secrets cannot be recovered.</p>
+      <label data-i18n="vaultPassword">Vault password</label>
+      <input id="newPass" type="password" autocomplete="new-password" />
+      <label data-i18n="confirmPassword">Confirm password</label>
+      <input id="newPass2" type="password" autocomplete="new-password" />
+      <div class="actions"><button class="primary" id="createBtn" type="button" data-i18n="createVault">Create vault</button></div>
+    </section>
+
+    <section id="unlock" class="hidden">
+      <p class="note" data-i18n="unlockNote">Unlock the vault for this session. The password stays on this card.</p>
+      <label data-i18n="vaultPassword">Vault password</label>
+      <input id="unlockPass" type="password" autocomplete="current-password" />
+      <div class="actions"><button class="primary" id="unlockBtn" type="button" data-i18n="unlock">Unlock</button></div>
+    </section>
+
+    <section id="save" class="hidden">
+      <label data-i18n="name">Name</label>
+      <input id="secretName" />
+      <div id="secretFields">
+        <label data-i18n="value">Value</label>
+        <div class="row">
+          <input id="secretValue" type="password" autocomplete="off" />
+          <button class="ghost" id="toggleValue" type="button" data-i18n="show">Show</button>
+        </div>
+      </div>
+      <div id="loginFields" class="hidden">
+        <label data-i18n="site">Site</label>
+        <input id="loginSite" />
+        <label data-i18n="accountLabel">Account label</label>
+        <input id="loginLabel" />
+        <label data-i18n="username">Login</label>
+        <input id="loginUser" autocomplete="username" />
+        <label data-i18n="password">Password</label>
+        <div class="row">
+          <input id="loginPass" type="password" autocomplete="current-password" />
+          <button class="ghost" id="toggleLogin" type="button" data-i18n="show">Show</button>
+        </div>
+      </div>
+      <div id="envFields" class="hidden">
+        <label data-i18n="envFile">Also write to this env file</label>
+        <input id="envFile" />
+        <label class="row"><input id="envConfirm" type="checkbox" style="width:auto" /> <span data-i18n="envConfirm">Write this value to the named file</span></label>
+      </div>
+      <div class="actions"><button class="primary" id="saveBtn" type="button" data-i18n="save">Save</button></div>
+    </section>
+
+    <section id="reveal" class="hidden">
+      <p class="note" id="revealName"></p>
+      <div id="revealSecret">
+        <label data-i18n="value">Value</label>
+        <div class="row">
+          <input id="revealValue" type="password" readonly />
+          <button class="ghost" id="eye" type="button" aria-label="Show">◉</button>
+          <button class="ghost" id="copy" type="button" data-i18n="copy">Copy</button>
+        </div>
+      </div>
+      <div id="revealLogin" class="hidden">
+        <label data-i18n="username">Login</label>
+        <input id="revealUser" readonly />
+        <label data-i18n="password">Password</label>
+        <div class="row">
+          <input id="revealPass" type="password" readonly />
+          <button class="ghost" id="eyeLogin" type="button" aria-label="Show">◉</button>
+          <button class="ghost" id="copyLogin" type="button" data-i18n="copy">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="remove" class="hidden">
+      <p class="note" id="deleteName"></p>
+      <div class="actions"><button class="danger" id="deleteBtn" type="button" data-i18n="delete">Delete</button></div>
+    </section>
+
+    <section id="otp" class="hidden">
+      <label data-i18n="code">One-time code</label>
+      <input id="otpValue" inputmode="numeric" autocomplete="one-time-code" />
+      <div class="actions"><button class="primary" id="otpBtn" type="button" data-i18n="sendCode">Send code</button></div>
+    </section>
+
+    <section id="done" class="hidden">
+      <p class="status ok" id="doneText"></p>
+    </section>
+  </main>
+  <script>/*SDK*/</script>
+  <script>
+    const I18N = {
+      en: {
+        createNote: "Create a vault password. If you forget it, saved secrets cannot be recovered.",
+        vaultPassword: "Vault password",
+        confirmPassword: "Confirm password",
+        createVault: "Create vault",
+        unlockNote: "Unlock the vault for this session. The password stays on this card.",
+        unlock: "Unlock",
+        name: "Name",
+        value: "Value",
+        show: "Show",
+        hide: "Hide",
+        site: "Site",
+        accountLabel: "Account label",
+        username: "Login",
+        password: "Password",
+        envFile: "Also write to this env file",
+        envConfirm: "Write this value to the named file",
+        save: "Save",
+        copy: "Copy",
+        delete: "Delete",
+        code: "One-time code",
+        sendCode: "Send code",
+        saved: "Saved. The chat never received this value.",
+        deleted: "Deleted.",
+        cancelled: "Closed.",
+        mismatch: "Passwords do not match.",
+        revealReady: "The value stays hidden until you use the eye.",
+      },
+      ru: {
+        createNote: "Придумайте пароль хранилища. Если забудете его, секреты восстановить нельзя.",
+        vaultPassword: "Пароль хранилища",
+        confirmPassword: "Повторите пароль",
+        createVault: "Создать хранилище",
+        unlockNote: "Откройте хранилище на эту сессию. Пароль остаётся на этой карточке.",
+        unlock: "Открыть",
+        name: "Имя",
+        value: "Значение",
+        show: "Показать",
+        hide: "Скрыть",
+        site: "Сайт",
+        accountLabel: "Метка аккаунта",
+        username: "Логин",
+        password: "Пароль",
+        envFile: "Также записать в этот env-файл",
+        envConfirm: "Записать значение в указанный файл",
+        save: "Сохранить",
+        copy: "Копировать",
+        delete: "Удалить",
+        code: "Одноразовый код",
+        sendCode: "Отправить код",
+        saved: "Сохранено. Чат это значение не получил.",
+        deleted: "Удалено.",
+        cancelled: "Закрыто.",
+        mismatch: "Пароли не совпадают.",
+        revealReady: "Значение скрыто, пока вы не нажмёте глаз.",
+      },
+    };
+
+    const state = {
+      lang: localStorage.getItem("lumos-lang") || "en",
+      request: null,
+      vault: "missing",
+      hideTimer: null,
+      mcp: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const sections = ["create", "unlock", "save", "reveal", "remove", "otp", "done"];
+
+    function t(key) { return I18N[state.lang][key] || I18N.en[key] || key; }
+    function applyLang() {
+      document.documentElement.lang = state.lang;
+      $("lang").textContent = state.lang === "en" ? "RU" : "EN";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        el.textContent = t(el.getAttribute("data-i18n"));
+      });
+    }
+    function show(id) {
+      sections.forEach((name) => $(name).classList.toggle("hidden", name !== id));
+    }
+    function setError(message) { $("error").textContent = message || ""; }
+
+    async function api(name, args = {}) {
+      if (state.mcp) {
+        const result = await state.mcp.callServerTool({ name, arguments: args });
+        const text = result?.content?.[0]?.text || "{}";
+        const data = JSON.parse(text);
+        if (result.isError) throw new Error(data.error || text);
+        return data;
+      }
+      const res = await fetch("/api/" + name, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(args),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    async function refresh() {
+      const status = await api("lumos_app_status");
+      state.vault = status.vault;
+      state.request = status.pending;
+      $("reason").textContent = status.pending?.reason || "";
+      if (status.vault === "missing") return show("create");
+      if (status.vault === "locked") return show("unlock");
+      if (status.pending?.mode === "unlock") {
+        $("doneText").textContent = t("saved");
+        return show("done");
+      }
+      if (!status.pending) {
+        $("doneText").textContent = t("cancelled");
+        return show("done");
+      }
+      if (status.pending.mode === "reveal") return openReveal();
+      if (status.pending.mode === "delete") {
+        $("deleteName").textContent = status.pending.name;
+        return show("remove");
+      }
+      if (status.pending.mode === "otp") return show("otp");
+      fillSave(status.pending);
+      show("save");
+    }
+
+    function fillSave(req) {
+      $("secretName").value = req.name || "";
+      $("secretName").readOnly = req.mode === "replace";
+      const login = req.kind === "login";
+      $("secretFields").classList.toggle("hidden", login);
+      $("loginFields").classList.toggle("hidden", !login);
+      $("loginSite").value = req.site || "";
+      $("loginLabel").value = req.label || "";
+      $("envFields").classList.toggle("hidden", !req.envFile);
+      $("envFile").value = req.envFile || "";
+    }
+
+    async function openReveal() {
+      const data = await api("lumos_app_reveal", { id: state.request.id });
+      $("revealName").textContent = t("revealReady");
+      if (data.kind === "login") {
+        $("revealSecret").classList.add("hidden");
+        $("revealLogin").classList.remove("hidden");
+        $("revealUser").value = data.username || "";
+        $("revealPass").value = data.password || "";
+        $("revealPass").type = "password";
+      } else {
+        $("revealLogin").classList.add("hidden");
+        $("revealSecret").classList.remove("hidden");
+        $("revealValue").value = data.value || "";
+        $("revealValue").type = "password";
+      }
+      show("reveal");
+    }
+
+    function armHide(input) {
+      clearTimeout(state.hideTimer);
+      state.hideTimer = setTimeout(() => { input.type = "password"; }, 15000);
+    }
+
+    async function closeCard() {
+      try {
+        if (state.request?.id) await api("lumos_app_cancel", { id: state.request.id });
+      } catch {}
+      if (state.mcp?.requestTeardown) state.mcp.requestTeardown();
+      $("doneText").textContent = t("cancelled");
+      show("done");
+    }
+
+    $("lang").onclick = () => {
+      state.lang = state.lang === "en" ? "ru" : "en";
+      localStorage.setItem("lumos-lang", state.lang);
+      applyLang();
+    };
+    $("close").onclick = closeCard;
+    $("createBtn").onclick = async () => {
+      try {
+        if ($("newPass").value !== $("newPass2").value) throw new Error(t("mismatch"));
+        await api("lumos_app_create_vault", { password: $("newPass").value });
+        $("newPass").value = $("newPass2").value = "";
+        await refresh();
+      } catch (err) { setError(err.message); }
+    };
+    $("unlockBtn").onclick = async () => {
+      try {
+        await api("lumos_app_unlock", { password: $("unlockPass").value });
+        $("unlockPass").value = "";
+        await refresh();
+      } catch (err) { setError(err.message); }
+    };
+    $("toggleValue").onclick = () => {
+      const input = $("secretValue");
+      input.type = input.type === "password" ? "text" : "password";
+    };
+    $("toggleLogin").onclick = () => {
+      const input = $("loginPass");
+      input.type = input.type === "password" ? "text" : "password";
+    };
+    $("saveBtn").onclick = async () => {
+      try {
+        const req = state.request;
+        const payload = {
+          id: req.id,
+          name: $("secretName").value.trim(),
+          kind: req.kind,
+          value: $("secretValue").value,
+          username: $("loginUser").value,
+          password: $("loginPass").value,
+          site: $("loginSite").value,
+          label: $("loginLabel").value,
+          envFile: $("envConfirm").checked ? $("envFile").value : "",
+        };
+        await api("lumos_app_save", payload);
+        $("secretValue").value = $("loginPass").value = "";
+        $("doneText").textContent = t("saved");
+        show("done");
+      } catch (err) { setError(err.message); }
+    };
+    $("deleteBtn").onclick = async () => {
+      try {
+        await api("lumos_app_delete", { id: state.request.id });
+        $("doneText").textContent = t("deleted");
+        show("done");
+      } catch (err) { setError(err.message); }
+    };
+    $("otpBtn").onclick = async () => {
+      try {
+        await api("lumos_app_submit_otp", { id: state.request.id, code: $("otpValue").value });
+        $("otpValue").value = "";
+        $("doneText").textContent = t("saved");
+        show("done");
+      } catch (err) { setError(err.message); }
+    };
+    $("eye").onclick = () => {
+      const input = $("revealValue");
+      input.type = input.type === "password" ? "text" : "password";
+      if (input.type === "text") armHide(input);
+    };
+    $("eyeLogin").onclick = () => {
+      const input = $("revealPass");
+      input.type = input.type === "password" ? "text" : "password";
+      if (input.type === "text") armHide(input);
+    };
+    $("copy").onclick = async () => { await navigator.clipboard.writeText($("revealValue").value); };
+    $("copyLogin").onclick = async () => { await navigator.clipboard.writeText($("revealPass").value); };
+
+    async function boot() {
+      applyLang();
+      if (window.parent !== window && window.LumosMcp?.App) {
+        try {
+          const app = new window.LumosMcp.App({ name: "LumosArcanum", version: "0.1.0" });
+          await app.connect();
+          state.mcp = app;
+        } catch {
+          state.mcp = null;
+        }
+      }
+      try { await refresh(); }
+      catch (err) { setError(err.message); }
+    }
+    boot();
+  </script>
+</body>
+</html>
