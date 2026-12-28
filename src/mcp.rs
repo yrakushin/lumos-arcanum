@@ -1000,7 +1000,10 @@ fn card_result(text: &str, extra: Value) -> Value {
 fn card_resource_meta() -> Value {
     json!({
         "ui": {
-            "prefersBorder": true
+            "prefersBorder": false,
+            "csp": {
+                "resourceDomains": ["https://assets.claude.ai"]
+            }
         }
     })
 }

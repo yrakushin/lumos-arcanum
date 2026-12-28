@@ -144,8 +144,13 @@ fn missing_vault_password_returns_a_json_card_error() {
     assert!(html.contains("pending.status === \"pending\""));
     assert_eq!(
         resource.pointer("/result/contents/0/_meta/ui/prefersBorder"),
-        Some(&json!(true))
+        Some(&json!(false))
     );
+    assert_eq!(
+        resource.pointer("/result/contents/0/_meta/ui/csp/resourceDomains/0"),
+        Some(&json!("https://assets.claude.ai"))
+    );
+    assert!(html.contains("applyHostStyleVariables"));
 
     let missing = server.req(
         5,

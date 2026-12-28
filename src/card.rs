@@ -13,7 +13,7 @@ fn rewrite_sdk(sdk: &str) -> String {
     if let Some(idx) = sdk.rfind("export{") {
         let mut out = String::with_capacity(sdk.len() + 32);
         out.push_str(&sdk[..idx]);
-        out.push_str("window.LumosMcp={App:eI};");
+        out.push_str("window.LumosMcp={App:eI,applyHostStyleVariables:yN,applyDocumentTheme:eN,applyHostFonts:fN};");
         out
     } else {
         sdk.to_string()

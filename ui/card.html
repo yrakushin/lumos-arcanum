@@ -3,113 +3,204 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <title>Lumos Arcanum</title>
   <style>
     :root {
-      --ink: #12161c;
-      --panel: #1c232c;
-      --line: #31404c;
-      --brass: #c6a15b;
-      --paper: #e8e2d6;
-      --muted: #8b938c;
-      --danger: #b85c4a;
-      --ok: #7d9a78;
+      color-scheme: light dark;
+      --safe-top: 0px;
+      --safe-right: 0px;
+      --safe-bottom: 0px;
+      --safe-left: 0px;
+      --bg: var(--color-background-primary, light-dark(#ffffff, #30302e));
+      --bg-2: var(--color-background-secondary, light-dark(#f5f4ed, #262624));
+      --bg-3: var(--color-background-tertiary, light-dark(#faf9f5, #141413));
+      --ink: var(--color-text-primary, light-dark(#141413, #faf9f5));
+      --ink-2: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6));
+      --muted: var(--color-text-tertiary, light-dark(#73726c, #9c9a92));
+      --line: var(--color-border-tertiary, light-dark(rgba(31,30,29,.15), rgba(222,220,209,.15)));
+      --line-2: var(--color-border-primary, light-dark(rgba(31,30,29,.4), rgba(222,220,209,.4)));
+      --ring: var(--color-ring-primary, light-dark(rgba(20,20,19,.7), rgba(250,249,245,.7)));
+      --danger: var(--color-text-danger, light-dark(#7f2c28, #ee8884));
+      --danger-bg: var(--color-background-danger, light-dark(#f7ecec, #602a28));
+      --ok: var(--color-text-success, light-dark(#265b19, #7ab948));
+      --inverse: var(--color-background-inverse, light-dark(#141413, #faf9f5));
+      --inverse-ink: var(--color-text-inverse, light-dark(#ffffff, #141413));
+      --radius: var(--border-radius-md, 8px);
+      --radius-sm: var(--border-radius-sm, 6px);
+      --hairline: var(--border-width-regular, 0.5px);
+      --sans: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+      --text: var(--font-text-sm-size, 14px);
+      --text-md: var(--font-text-md-size, 16px);
+      --caption: var(--font-text-xs-size, 12px);
+      --lead: var(--font-text-sm-line-height, 1.4);
+      --brass: #b0893e;
     }
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
-      background: var(--ink);
-      color: var(--paper);
-      font: 15px/1.45 "Avenir Next", "Gill Sans", "Segoe UI", sans-serif;
-    }
-    body { display: flex; justify-content: center; min-height: 100vh; }
-    .card {
-      position: relative;
-      width: min(440px, 100%);
-      min-height: 100%;
-      padding: 18px 18px 16px 20px;
-      border-left: 3px solid var(--brass);
-      background:
-        linear-gradient(180deg, rgba(198,161,91,.08), transparent 42%),
-        var(--panel);
-    }
-    .close {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      width: 28px;
-      height: 28px;
-      border: 0;
       background: transparent;
-      color: var(--muted);
-      font-size: 20px;
-      cursor: pointer;
+      color: var(--ink);
+      font: var(--text)/var(--lead) var(--sans);
     }
-    .close:hover, .close:focus-visible { color: var(--paper); outline: 1px solid var(--brass); }
-    .brand {
+    html.standalone,
+    html.standalone body {
+      min-height: 100vh;
+      background: var(--bg-3);
+    }
+    html.standalone body {
       display: flex;
-      align-items: baseline;
-      gap: 10px;
-      margin: 0 28px 12px 0;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+    .card {
+      width: 100%;
+      padding:
+        calc(10px + var(--safe-top))
+        calc(4px + var(--safe-right))
+        calc(12px + var(--safe-bottom))
+        calc(4px + var(--safe-left));
+    }
+    html.standalone .card {
+      width: min(440px, 100%);
+      padding: 20px;
+      background: var(--bg);
+      border: var(--hairline) solid var(--line-2);
+      border-radius: var(--border-radius-lg, 10px);
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
     }
     .seal {
-      width: 11px;
-      height: 11px;
+      width: 10px;
+      height: 10px;
       border: 1.5px solid var(--brass);
       transform: rotate(45deg);
       flex: none;
     }
     h1 {
       margin: 0;
-      font: 22px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, serif;
-      font-weight: 600;
-      letter-spacing: .01em;
+      font: 600 var(--text-md)/1.25 var(--sans);
+      letter-spacing: -0.01em;
     }
-    .lang {
+    .tools {
       margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .icon-btn, .lang {
+      min-width: 32px;
+      height: 32px;
       border: 0;
+      border-radius: var(--radius-sm);
       background: transparent;
       color: var(--muted);
       cursor: pointer;
-      font: inherit;
+      font: 500 var(--caption)/1 var(--sans);
     }
-    p.reason, p.note, .status { color: var(--muted); margin: 0 0 12px; }
-    label { display: block; margin: 10px 0 4px; color: var(--paper); }
+    .icon-btn:hover, .lang:hover,
+    .icon-btn:focus-visible, .lang:focus-visible {
+      color: var(--ink);
+      background: var(--bg-2);
+      outline: none;
+    }
+    .icon-btn svg, .ghost svg {
+      display: block;
+      width: 16px;
+      height: 16px;
+    }
+    p.reason, p.note, .status {
+      color: var(--ink-2);
+      margin: 0 0 12px;
+    }
+    p.note { color: var(--muted); }
+    label {
+      display: block;
+      margin: 12px 0 6px;
+      color: var(--ink-2);
+      font-size: var(--caption);
+      font-weight: 500;
+    }
     input, select {
       width: 100%;
+      min-height: 36px;
       padding: 8px 10px;
-      border: 1px solid var(--line);
-      background: var(--ink);
-      color: var(--paper);
+      border: 1px solid var(--line-2);
+      border-radius: var(--radius-sm);
+      background: var(--bg-2);
+      color: var(--ink);
       font: inherit;
     }
-    input:focus, select:focus { outline: 1px solid var(--brass); }
-    .row { display: flex; gap: 8px; align-items: center; }
-    .row input { flex: 1; }
+    input:focus, select:focus {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
+    input[readonly] { color: var(--ink); }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+    .row input { flex: 1 1 auto; width: auto; min-width: 0; }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      color: var(--ink-2);
+      font-size: var(--text);
+    }
+    .check input { width: 16px; height: 16px; min-height: 0; }
     .ghost, .primary, .danger {
-      border: 1px solid var(--line);
-      background: transparent;
-      color: var(--paper);
-      padding: 8px 12px;
+      min-height: 36px;
+      border: 1px solid var(--line-2);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 0 12px;
       cursor: pointer;
-      font: inherit;
+      font: 500 var(--text)/1 var(--sans);
+      white-space: nowrap;
     }
-    .primary { background: var(--brass); color: var(--ink); border-color: var(--brass); }
-    .danger { border-color: var(--danger); color: #f0cfc8; }
-    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    .ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      padding: 0 10px;
+    }
+    .ghost:hover, .danger:hover { background: var(--bg-2); }
+    .primary {
+      background: var(--inverse);
+      color: var(--inverse-ink);
+      border-color: var(--inverse);
+    }
+    .danger {
+      border-color: var(--danger);
+      color: var(--danger);
+      background: var(--danger-bg);
+    }
+    .actions { display: flex; gap: 8px; margin-top: 16px; }
     .hidden { display: none; }
-    .error { color: #f0cfc8; margin: 0 0 12px; }
+    .error { color: var(--danger); margin: 0 0 12px; }
     .error:empty { display: none; }
     .ok { color: var(--ok); }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
   </style>
 </head>
 <body>
   <main class="card">
-    <button class="close" id="close" type="button" aria-label="Close">×</button>
-    <div class="brand">
+    <div class="top">
       <span class="seal" aria-hidden="true"></span>
       <h1>Lumos Arcanum</h1>
-      <button class="lang" id="lang" type="button">RU</button>
+      <div class="tools">
+        <button class="lang" id="lang" type="button">RU</button>
+        <button class="icon-btn" id="close" type="button" aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </button>
+      </div>
     </div>
     <p class="reason" id="reason"></p>
     <p class="error" id="error"></p>
@@ -156,7 +247,7 @@
       <div id="envFields" class="hidden">
         <label data-i18n="envFile">Also write to this env file</label>
         <input id="envFile" />
-        <label class="row"><input id="envConfirm" type="checkbox" style="width:auto" /> <span data-i18n="envConfirm">Write this value to the named file</span></label>
+        <label class="check"><input id="envConfirm" type="checkbox" /> <span data-i18n="envConfirm">Write this value to the named file</span></label>
       </div>
       <div class="actions"><button class="primary" id="saveBtn" type="button" data-i18n="save">Save</button></div>
     </section>
@@ -167,7 +258,9 @@
         <label data-i18n="value">Value</label>
         <div class="row">
           <input id="revealValue" type="password" readonly />
-          <button class="ghost" id="eye" type="button" aria-label="Show">◉</button>
+          <button class="ghost" id="eye" type="button" aria-label="Show">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>
+          </button>
           <button class="ghost" id="copy" type="button" data-i18n="copy">Copy</button>
         </div>
       </div>
@@ -177,7 +270,9 @@
         <label data-i18n="password">Password</label>
         <div class="row">
           <input id="revealPass" type="password" readonly />
-          <button class="ghost" id="eyeLogin" type="button" aria-label="Show">◉</button>
+          <button class="ghost" id="eyeLogin" type="button" aria-label="Show">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>
+          </button>
           <button class="ghost" id="copyLogin" type="button" data-i18n="copy">Copy</button>
         </div>
       </div>
@@ -222,6 +317,7 @@
         envConfirm: "Write this value to the named file",
         save: "Save",
         copy: "Copy",
+        copied: "Copied",
         delete: "Delete",
         code: "One-time code",
         sendCode: "Send code",
@@ -275,6 +371,7 @@
         envConfirm: "Записать значение в указанный файл",
         save: "Сохранить",
         copy: "Копировать",
+        copied: "Скопировано",
         delete: "Удалить",
         code: "Одноразовый код",
         sendCode: "Отправить код",
@@ -311,7 +408,7 @@
     };
 
     const state = {
-      lang: localStorage.getItem("lumos-lang") || "en",
+      lang: savedLang() || detectLang(navigator.language),
       request: null,
       vault: "missing",
       hideTimer: null,
@@ -326,6 +423,17 @@
     const sections = ["create", "unlock", "save", "reveal", "remove", "otp", "done"];
     const BUSY_VIEWS = new Set(["create", "unlock", "save", "reveal", "remove", "otp"]);
 
+    function savedLang() {
+      try {
+        const value = localStorage.getItem("lumos-lang");
+        return value === "en" || value === "ru" ? value : "";
+      } catch {
+        return "";
+      }
+    }
+    function detectLang(locale) {
+      return String(locale || "").toLowerCase().startsWith("ru") ? "ru" : "en";
+    }
     function t(key) { return I18N[state.lang][key] || I18N.en[key] || key; }
     function applyLang() {
       document.documentElement.lang = state.lang;
@@ -526,6 +634,14 @@
       if (button) button.textContent = input.type === "password" ? t("show") : t("hide");
     }
 
+    async function copyValue(input, button) {
+      await navigator.clipboard.writeText(input.value);
+      const previous = button.textContent;
+      button.textContent = t("copied");
+      setTimeout(() => { button.textContent = t("copy"); }, 1200);
+      void previous;
+    }
+
     async function closeCard() {
       try {
         if (state.request?.id) await api("lumos_app_cancel", { id: state.request.id });
@@ -535,9 +651,29 @@
       setDone("cancelled");
     }
 
+    function applyHost(ctx) {
+      if (!ctx) return;
+      const sdk = window.LumosMcp || {};
+      if (ctx.theme && sdk.applyDocumentTheme) sdk.applyDocumentTheme(ctx.theme);
+      if (ctx.styles?.variables && sdk.applyHostStyleVariables) sdk.applyHostStyleVariables(ctx.styles.variables);
+      if (ctx.styles?.css?.fonts && sdk.applyHostFonts) sdk.applyHostFonts(ctx.styles.css.fonts);
+      if (ctx.safeAreaInsets) {
+        const inset = ctx.safeAreaInsets;
+        const root = document.documentElement.style;
+        root.setProperty("--safe-top", `${inset.top || 0}px`);
+        root.setProperty("--safe-right", `${inset.right || 0}px`);
+        root.setProperty("--safe-bottom", `${inset.bottom || 0}px`);
+        root.setProperty("--safe-left", `${inset.left || 0}px`);
+      }
+      if (!savedLang() && ctx.locale) {
+        state.lang = detectLang(ctx.locale);
+        applyLang();
+      }
+    }
+
     $("lang").onclick = () => {
       state.lang = state.lang === "en" ? "ru" : "en";
-      localStorage.setItem("lumos-lang", state.lang);
+      try { localStorage.setItem("lumos-lang", state.lang); } catch {}
       applyLang();
     };
     $("close").onclick = closeCard;
@@ -614,15 +750,18 @@
       updateEyeLabels();
       if (input.type === "text") armHide(input);
     };
-    $("copy").onclick = async () => { await navigator.clipboard.writeText($("revealValue").value); };
-    $("copyLogin").onclick = async () => { await navigator.clipboard.writeText($("revealPass").value); };
+    $("copy").onclick = async () => { await copyValue($("revealValue"), $("copy")); };
+    $("copyLogin").onclick = async () => { await copyValue($("revealPass"), $("copyLogin")); };
 
     async function boot() {
+      if (window.parent === window) document.documentElement.classList.add("standalone");
       applyLang();
       if (window.parent !== window && window.LumosMcp?.App) {
         try {
           const app = new window.LumosMcp.App({ name: "LumosArcanum", version: "0.1.0" });
+          app.addEventListener("hostcontextchanged", (changed) => applyHost(changed));
           await app.connect();
+          applyHost(app.getHostContext());
           state.mcp = app;
         } catch {
           state.mcp = null;
