@@ -1,29 +1,151 @@
-# Lumos Arcanum
+# Lumos Arcanum: MCP Secret Manager for AI Chats
 
-Lumos Arcanum lets a local AI chat collect passwords, API keys, logins, and one-time codes on a card. The model sees names and status only. A leaked transcript does not contain the secret.
+**Stop pasting passwords, API keys, and one-time codes into ChatGPT, Claude, Cursor, or Grok.** Lumos Arcanum is a local MCP server and encrypted password manager for AI agents. The chat collects secrets on an in-chat form. The model sees secret names and status only. A leaked transcript does not contain the value.
+
+Use it when an AI coding agent needs a password, API key, token, login, or OTP and you do not want that secret in the prompt, the model context, or the chat history.
+
+## Why Lumos Arcanum
+
+AI agents keep asking for credentials. The usual workaround is to paste the secret into the chat. That puts the password in the transcript, the model context, and often the provider logs.
+
+Lumos Arcanum keeps the human in control:
+
+- You type the secret on a form inside the chat.
+- The local helper stores it in an encrypted vault.
+- The agent can list names, unlock the vault, save, reveal, replace, delete, and use a login.
+- The agent never receives the password, API key, token, or one-time code.
+
+This is a local-first secrets manager for MCP clients. No cloud vault. No telemetry. The secret stays on your machine.
 
 ## What it does
 
-- Encrypted vault at `~/.lumos-arcanum/vault`
-- In-chat card with a close button
-- Local fallback page on `127.0.0.1` when the host cannot draw the card
-- Reveal stays on the card, masked until the eye is clicked, then hides after 15 seconds
-- One-time codes are not stored
-- Optional `.env` write only when the user names the file
+- Encrypted local vault at `~/.lumos-arcanum/vault`
+- In-chat form for vault unlock, secret save, reveal, replace, delete, and one-time codes
+- MCP tools for Claude Desktop, Claude Code, Cursor, Grok Build, and Codex
+- Agent skill that tells the model to use the form and never ask you to paste a secret
+- Reveal stays on the form, not in the model reply
+- One-time codes are collected and used, then discarded
+- Optional `.env` write only when you name the file
+- Hidden site login fill in a local Chrome or Chromium helper. The model gets success or failure only
+- Local fallback page on `127.0.0.1` only for hosts that cannot show the in-chat form
+
+The helper, vault, fallback page, login fill, and installer are a Rust binary. The card stays HTML because some chat hosts render HTML MCP Apps.
+
+## Search terms this project answers
+
+People look for this when they need an **MCP password manager**, an **MCP secrets manager**, a **local vault for AI agents**, or a way to **keep API keys out of ChatGPT, Claude, Cursor, and Grok**. Lumos Arcanum is built for those jobs: collect credentials in the chat UI, keep values out of the LLM, and let the agent work with names only.
+
+## Security model
+
+- The agent may know secret names and whether a secret exists. Nothing else.
+- Secret values travel only between the in-chat form and the local helper. They are not written to the chat transcript.
+- The vault is encrypted with scrypt (`N=16384`, `r=8`, `p=1`) and AES-256-GCM. The on-disk JSON fields are `version`, `kdf`, `salt`, `iv`, `tag`, and `ciphertext`.
+- A forgotten vault password cannot be recovered.
+- Card actions require a per-process card token. The fallback page also requires a one-time open token and an HttpOnly cookie.
+- `lumos_app_*` tools belong to the card. The model must not call them.
+- Login fill runs in a local headless Chrome or Chromium process. The helper does not return the username, password, page text, or screenshots.
+- Chrome is used only for that hidden login fill. The in-chat form does not need a browser.
+- SSO, passkey, and captcha stay manual. If no local browser is available, the login is saved and you finish the site step.
+
+Do not paste secrets into chat. Do not ask the agent to read the vault, env files written by Lumos Arcanum, or the local fallback page.
 
 ## Install
 
+Install [Rust](https://rustup.rs/) if needed, then:
+
 ```bash
-cd ~/lumos-arcanum
-npm install
-node scripts/install.mjs
+git clone https://github.com/yrakushin/lumos-arcanum.git
+cd lumos-arcanum
+cargo build --release
+./target/release/lumos-arcanum install
 ```
 
-Reload the chat app after install. First use asks for a vault password on the card. A forgotten vault password cannot be recovered.
+Or:
+
+```bash
+git clone https://github.com/yrakushin/lumos-arcanum.git
+cd lumos-arcanum
+cargo run --release -- install
+```
+
+The installer writes a new helper binary to `~/.lumos-arcanum/bin/lumos-arcanum`, signs it on macOS, writes the skill to `~/.agents/skills/lumos-arcanum/SKILL.md` and `~/.cursor/skills/lumos-arcanum/SKILL.md`, and points local MCP configs at that binary.
+
+Reload the chat app after install. First use asks for a vault password on the in-chat form.
+
+Hidden login fill needs Google Chrome or Chromium installed on the machine.
+
+## Use it with Claude, Cursor, Grok, and Codex
+
+Lumos Arcanum is a local stdio MCP server. After install, the helper is registered for:
+
+- Claude Desktop
+- Claude Code
+- Cursor
+- Grok Build
+- Codex
+
+When the host can show an in-chat form, Lumos Arcanum opens that form in the chat and waits until you finish. You type the secret on that form. The model receives names and status only.
+
+When a host can render MCP Apps, the helper also serves `ui://lumos-arcanum/card.html`. Do not open a browser for the form, do not fetch the local fallback page from the agent, and do not paste the secret into chat.
+
+The form can create or unlock the vault, save, reveal, replace, or delete a secret, and collect a one-time code.
+
+## MCP tools
+
+| Tool | What the agent can do |
+| --- | --- |
+| `lumos_status` | See whether the vault is missing, locked, or unlocked |
+| `lumos_list` | List secret names only |
+| `lumos_unlock` | Open the vault password form |
+| `lumos_request_secret` | Ask you to save a password, API key, or login |
+| `lumos_reveal` | Show a saved secret to you, not to the model |
+| `lumos_replace` / `lumos_delete` | Change or remove a secret through the form |
+| `lumos_request_otp` | Collect a one-time code without storing it |
+| `lumos_login` | Fill a saved login and return success or failure only |
+| `lumos_lock` | Lock the vault |
+
+## Vault
+
+The vault file is `~/.lumos-arcanum/vault`. Tests and isolated runs can set `LUMOS_HOME` to another directory.
+
+Public listing returns names, kinds, labels, sites, whether a login has a username, and update times. Values, usernames, and passwords stay in the encrypted payload.
 
 ## Hosts
 
-First version targets local apps: Grok Build, Claude Desktop, Claude Code, and Codex. Cloud chats are out of scope.
+This version targets local apps: Grok Build, Claude Desktop, Claude Code, Cursor, and Codex. Cloud chats are out of scope.
+
+## Tests
+
+Use an isolated home. Do not point tests at the live vault.
+
+```bash
+cd ~/lumos-arcanum
+cargo test
+```
+
+The suite covers vault encryption and public listing, fallback token/cookie/card-token checks, session isolation, MCP card-token rejection, the missing-password JSON error, MCP Apps capability advertisement, in-chat form unlock, save, replace, reveal, OTP, and delete, and card tools that return while the card is still open.
+
+## FAQ
+
+### Can Claude or Cursor see my API key?
+
+No. The model can see the secret name and whether it exists. The value stays on the in-chat form and in the local encrypted vault.
+
+### Is this a password manager for AI agents?
+
+Yes. Lumos Arcanum is a local password manager and secrets vault exposed as an MCP server. It is built for agent chats that need credentials without putting those credentials in the prompt.
+
+### Does it work with Claude Desktop, Claude Code, Cursor, Grok Build, and Codex?
+
+Yes. The installer registers the local MCP server for those hosts.
+
+### Where are secrets stored?
+
+On your machine, in `~/.lumos-arcanum/vault`, encrypted with scrypt and AES-256-GCM.
+
+### What if I forget the vault password?
+
+It cannot be recovered. Create a new vault only if you accept losing the old one.
 
 ## License
 

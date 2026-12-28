@@ -13,12 +13,14 @@ Use this skill whenever a password, API key, token, login, or one-time code is n
 - Never read `~/.lumos-arcanum/vault`, env files written by Lumos Arcanum, or the local fallback page.
 - Never print, echo, or summarize a secret value.
 - The agent may know secret names and whether a secret exists. Nothing else.
-- If the card does not appear, tell the user to open the local Lumos Arcanum page from the tool result. Do not fetch that page.
-- If the card and the local page both fail, stop. Do not fall back to chat paste.
+- The secret form opens in the chat. Do not open a browser, a Browser pane, or any other page for it.
+- If the in-chat form does not appear, stop. Do not fall back to chat paste.
 
 ## Tools
 
-Call the `lumos-arcanum` MCP tools:
+Call the `lumos-arcanum` MCP tools. Never call `lumos_app_*` tools. Those belong to the card.
+
+Card tools open the form in the chat and wait until the user finishes or cancels. Then check `lumos_status` if you need the vault state. Do not open a browser or any page for the form.
 
 - `lumos_status` — vault missing, locked, or unlocked
 - `lumos_list` — secret names only
@@ -40,4 +42,4 @@ Use a saved login without showing it. SSO, passkey, and captcha stay manual. If 
 
 ## Install
 
-If the tools are missing, run `node ~/lumos-arcanum/scripts/install.mjs` and ask the user to reload MCP.
+If the tools are missing, clone `https://github.com/yrakushin/lumos-arcanum.git`, run `cargo run --release -- install` from that directory, and ask the user to reload MCP.

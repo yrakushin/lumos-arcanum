@@ -22,7 +22,7 @@
       color: var(--paper);
       font: 15px/1.45 "Avenir Next", "Gill Sans", "Segoe UI", sans-serif;
     }
-    body { display: flex; justify-content: center; }
+    body { display: flex; justify-content: center; min-height: 100vh; }
     .card {
       position: relative;
       width: min(440px, 100%);
@@ -98,7 +98,8 @@
     .danger { border-color: var(--danger); color: #f0cfc8; }
     .actions { display: flex; gap: 8px; margin-top: 14px; }
     .hidden { display: none; }
-    .error { color: #f0cfc8; min-height: 1.2em; }
+    .error { color: #f0cfc8; margin: 0 0 12px; }
+    .error:empty { display: none; }
     .ok { color: var(--ok); }
   </style>
 </head>
@@ -199,8 +200,10 @@
   </main>
   <script>/*SDK*/</script>
   <script>
+    const CARD_TOKEN = /*CARD_TOKEN*/;
     const I18N = {
       en: {
+        close: "Close",
         createNote: "Create a vault password. If you forget it, saved secrets cannot be recovered.",
         vaultPassword: "Vault password",
         confirmPassword: "Confirm password",
@@ -222,13 +225,38 @@
         delete: "Delete",
         code: "One-time code",
         sendCode: "Send code",
+        created: "Vault created.",
+        unlocked: "Vault unlocked.",
+        ready: "Ready.",
         saved: "Saved. The chat never received this value.",
         deleted: "Deleted.",
+        codeSent: "Code sent. The chat never received this value.",
         cancelled: "Closed.",
         mismatch: "Passwords do not match.",
+        shortPassword: "Vault password must be at least 8 characters.",
+        needPassword: "Enter the vault password.",
+        wrongPassword: "Wrong vault password.",
+        needValue: "Enter a value.",
+        needLogin: "Enter the login and password.",
+        needName: "Enter a secret name.",
+        badName: "Secret names may use letters, numbers, dot, underscore, colon, and hyphen.",
+        needCode: "Enter the one-time code.",
+        notFound: "Secret not found.",
+        locked: "The vault is locked.",
+        vaultExists: "The vault already exists.",
+        noVault: "The vault does not exist.",
+        noRequest: "This card request is no longer open.",
+        notOtp: "This card is not waiting for a code.",
+        busy: "Another Lumos Arcanum card is already open.",
+        rejected: "The card could not complete this action.",
+        needSite: "A site is required for a saved login.",
+        needEnv: "An env file path is required.",
+        badEnv: "The env key is not valid.",
+        failed: "The card could not complete this action.",
         revealReady: "The value stays hidden until you use the eye.",
       },
       ru: {
+        close: "Закрыть",
         createNote: "Придумайте пароль хранилища. Если забудете его, секреты восстановить нельзя.",
         vaultPassword: "Пароль хранилища",
         confirmPassword: "Повторите пароль",
@@ -250,10 +278,34 @@
         delete: "Удалить",
         code: "Одноразовый код",
         sendCode: "Отправить код",
+        created: "Хранилище создано.",
+        unlocked: "Хранилище открыто.",
+        ready: "Готово.",
         saved: "Сохранено. Чат это значение не получил.",
         deleted: "Удалено.",
+        codeSent: "Код отправлен. Чат это значение не получил.",
         cancelled: "Закрыто.",
         mismatch: "Пароли не совпадают.",
+        shortPassword: "Пароль хранилища должен быть не короче 8 символов.",
+        needPassword: "Введите пароль хранилища.",
+        wrongPassword: "Неверный пароль хранилища.",
+        needValue: "Введите значение.",
+        needLogin: "Введите логин и пароль.",
+        needName: "Введите имя секрета.",
+        badName: "В имени можно использовать буквы, цифры, точку, подчёркивание, двоеточие и дефис.",
+        needCode: "Введите одноразовый код.",
+        notFound: "Секрет не найден.",
+        locked: "Хранилище закрыто.",
+        vaultExists: "Хранилище уже существует.",
+        noVault: "Хранилище не существует.",
+        noRequest: "Этот запрос карточки уже закрыт.",
+        notOtp: "Эта карточка не ждёт код.",
+        busy: "Другая карточка Lumos Arcanum уже открыта.",
+        rejected: "Карточка не смогла выполнить это действие.",
+        needSite: "Для сохранённого входа нужен сайт.",
+        needEnv: "Нужен путь к env-файлу.",
+        badEnv: "Ключ env указан неверно.",
+        failed: "Карточка не смогла выполнить это действие.",
         revealReady: "Значение скрыто, пока вы не нажмёте глаз.",
       },
     };
@@ -264,71 +316,163 @@
       vault: "missing",
       hideTimer: null,
       mcp: null,
+      view: null,
+      doneKey: null,
+      errorRaw: "",
+      lastAction: null,
     };
 
     const $ = (id) => document.getElementById(id);
     const sections = ["create", "unlock", "save", "reveal", "remove", "otp", "done"];
+    const BUSY_VIEWS = new Set(["create", "unlock", "save", "reveal", "remove", "otp"]);
 
     function t(key) { return I18N[state.lang][key] || I18N.en[key] || key; }
     function applyLang() {
       document.documentElement.lang = state.lang;
       $("lang").textContent = state.lang === "en" ? "RU" : "EN";
+      $("close").setAttribute("aria-label", t("close"));
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         el.textContent = t(el.getAttribute("data-i18n"));
       });
+      updateToggleLabels();
+      updateEyeLabels();
+      if (state.errorRaw) $("error").textContent = explain(state.errorRaw);
+      if (state.view === "reveal") $("revealName").textContent = t("revealReady");
+      if (state.view === "done" && state.doneKey) $("doneText").textContent = t(state.doneKey);
     }
     function show(id) {
+      state.view = id;
       sections.forEach((name) => $(name).classList.toggle("hidden", name !== id));
     }
-    function setError(message) { $("error").textContent = message || ""; }
+    function explain(message) {
+      const text = String(message || "");
+      if (!text) return t("failed");
+      if (text.includes("at least 8 characters") || text === I18N.en.shortPassword || text === I18N.ru.shortPassword) return t("shortPassword");
+      if (text.includes("Password is required") || text.includes("Required at password") || text === I18N.en.needPassword || text === I18N.ru.needPassword) return t("needPassword");
+      if (text.includes("Wrong vault password") || text === I18N.en.wrongPassword || text === I18N.ru.wrongPassword) return t("wrongPassword");
+      if (text.includes("Passwords do not match") || text === I18N.en.mismatch || text === I18N.ru.mismatch) return t("mismatch");
+      if (text.includes("A value is required") || text === I18N.en.needValue || text === I18N.ru.needValue) return t("needValue");
+      if (text.includes("Login and password are required") || text === I18N.en.needLogin || text === I18N.ru.needLogin) return t("needLogin");
+      if (text.includes("A secret name is required") || text === I18N.en.needName || text === I18N.ru.needName) return t("needName");
+      if (text.includes("Secret names may use") || text === I18N.en.badName || text === I18N.ru.badName) return t("badName");
+      if (text.includes("A code is required") || text === I18N.en.needCode || text === I18N.ru.needCode) return t("needCode");
+      if (text.includes("Secret not found") || text.includes("Saved login not found")) return t("notFound");
+      if (text.includes("Vault is locked")) return t("locked");
+      if (text.includes("Vault already exists")) return t("vaultExists");
+      if (text.includes("Vault does not exist")) return t("noVault");
+      if (text.includes("No matching card request")) return t("noRequest");
+      if (text.includes("not waiting for a code")) return t("notOtp");
+      if (text.includes("already open")) return t("busy");
+      if (text.includes("Card action rejected") || text === "Forbidden") return t("rejected");
+      if (text.includes("A site is required")) return t("needSite");
+      if (text.includes("env file path is required")) return t("needEnv");
+      if (text.includes("Invalid env key")) return t("badEnv");
+      if (text.includes("is not valid JSON") || text.startsWith("Unexpected token") || text.startsWith("JSON")) return t("failed");
+      return text;
+    }
+    function clearError() {
+      state.errorRaw = "";
+      $("error").textContent = "";
+    }
+    function setError(message) {
+      state.errorRaw = String(message || "");
+      $("error").textContent = explain(state.errorRaw);
+    }
+    function setDone(key) {
+      clearError();
+      state.doneKey = key;
+      state.request = null;
+      $("reason").textContent = "";
+      $("doneText").textContent = t(key);
+      show("done");
+    }
+    function parsePayload(text) {
+      try { return JSON.parse(text); }
+      catch { return { error: text || t("failed") }; }
+    }
+    function activeRequest(status) {
+      return status.pending && status.pending.status === "pending" ? status.pending : null;
+    }
 
     async function api(name, args = {}) {
+      const payload = { ...args, cardToken: CARD_TOKEN };
       if (state.mcp) {
-        const result = await state.mcp.callServerTool({ name, arguments: args });
+        let result;
+        try {
+          result = await state.mcp.callServerTool({ name, arguments: payload });
+        } catch (err) {
+          throw new Error(err?.message || t("failed"));
+        }
         const text = result?.content?.[0]?.text || "{}";
-        const data = JSON.parse(text);
-        if (result.isError) throw new Error(data.error || text);
+        const data = parsePayload(text);
+        if (result?.isError) throw new Error(data.error || text);
+        if (data && data.error) throw new Error(data.error);
         return data;
       }
       const res = await fetch("/api/" + name, {
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify(args),
+        body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = parsePayload(await res.text());
       if (!res.ok) throw new Error(data.error || "Request failed");
       return data;
     }
 
-    async function refresh() {
+    async function refresh(quiet = false) {
       const status = await api("lumos_app_status");
+      const pending = activeRequest(status);
+      const sameRequest = Boolean(pending && state.request && pending.id === state.request.id);
       state.vault = status.vault;
-      state.request = status.pending;
-      $("reason").textContent = status.pending?.reason || "";
+
+      if (quiet && sameRequest && BUSY_VIEWS.has(state.view)) return;
+      if (quiet && !pending && (state.view === "done" || BUSY_VIEWS.has(state.view))) {
+        if (status.vault === "missing" && state.view !== "create") {
+          state.request = pending;
+          $("reason").textContent = "";
+          return show("create");
+        }
+        if (status.vault === "locked" && state.view !== "unlock" && state.view !== "create") {
+          state.request = pending;
+          $("reason").textContent = pending?.reason || "";
+          clearError();
+          return show("unlock");
+        }
+        if (state.view === "done" || BUSY_VIEWS.has(state.view)) return;
+      }
+
+      state.request = pending;
+      $("reason").textContent = pending?.reason || "";
+      if (!quiet) clearError();
+
       if (status.vault === "missing") return show("create");
       if (status.vault === "locked") return show("unlock");
-      if (status.pending?.mode === "unlock") {
-        $("doneText").textContent = t("saved");
-        return show("done");
+      if (!pending) {
+        if (state.lastAction === "created") return setDone("created");
+        if (state.lastAction === "unlocked") return setDone("unlocked");
+        if (state.view === "done" && state.doneKey) return;
+        return setDone("ready");
       }
-      if (!status.pending) {
-        $("doneText").textContent = t("cancelled");
-        return show("done");
-      }
-      if (status.pending.mode === "reveal") return openReveal();
-      if (status.pending.mode === "delete") {
-        $("deleteName").textContent = status.pending.name;
+      clearError();
+      if (pending.mode === "reveal") return openReveal();
+      if (pending.mode === "delete") {
+        $("deleteName").textContent = pending.name;
         return show("remove");
       }
-      if (status.pending.mode === "otp") return show("otp");
-      fillSave(status.pending);
+      if (pending.mode === "otp") return show("otp");
+      fillSave(pending);
       show("save");
     }
 
     function fillSave(req) {
       $("secretName").value = req.name || "";
       $("secretName").readOnly = req.mode === "replace";
+      $("secretValue").value = "";
+      $("secretValue").type = "password";
+      $("loginUser").value = "";
+      $("loginPass").value = "";
+      $("loginPass").type = "password";
       const login = req.kind === "login";
       $("secretFields").classList.toggle("hidden", login);
       $("loginFields").classList.toggle("hidden", !login);
@@ -336,6 +480,8 @@
       $("loginLabel").value = req.label || "";
       $("envFields").classList.toggle("hidden", !req.envFile);
       $("envFile").value = req.envFile || "";
+      $("envConfirm").checked = false;
+      updateToggleLabels();
     }
 
     async function openReveal() {
@@ -353,12 +499,31 @@
         $("revealValue").value = data.value || "";
         $("revealValue").type = "password";
       }
+      updateEyeLabels();
       show("reveal");
     }
 
     function armHide(input) {
       clearTimeout(state.hideTimer);
-      state.hideTimer = setTimeout(() => { input.type = "password"; }, 15000);
+      state.hideTimer = setTimeout(() => {
+        input.type = "password";
+        updateEyeLabels();
+      }, 15000);
+    }
+
+    function updateToggleLabels() {
+      $("toggleValue").textContent = $("secretValue").type === "password" ? t("show") : t("hide");
+      $("toggleLogin").textContent = $("loginPass").type === "password" ? t("show") : t("hide");
+    }
+
+    function updateEyeLabels() {
+      $("eye").setAttribute("aria-label", $("revealValue").type === "password" ? t("show") : t("hide"));
+      $("eyeLogin").setAttribute("aria-label", $("revealPass").type === "password" ? t("show") : t("hide"));
+    }
+
+    function toggleField(input, button) {
+      input.type = input.type === "password" ? "text" : "password";
+      if (button) button.textContent = input.type === "password" ? t("show") : t("hide");
     }
 
     async function closeCard() {
@@ -366,8 +531,8 @@
         if (state.request?.id) await api("lumos_app_cancel", { id: state.request.id });
       } catch {}
       if (state.mcp?.requestTeardown) state.mcp.requestTeardown();
-      $("doneText").textContent = t("cancelled");
-      show("done");
+      state.lastAction = null;
+      setDone("cancelled");
     }
 
     $("lang").onclick = () => {
@@ -378,27 +543,30 @@
     $("close").onclick = closeCard;
     $("createBtn").onclick = async () => {
       try {
-        if ($("newPass").value !== $("newPass2").value) throw new Error(t("mismatch"));
-        await api("lumos_app_create_vault", { password: $("newPass").value });
+        const password = $("newPass").value;
+        if (!password) throw new Error(t("needPassword"));
+        if (password.length < 8) throw new Error(t("shortPassword"));
+        if (password !== $("newPass2").value) throw new Error(t("mismatch"));
+        await api("lumos_app_create_vault", { password });
         $("newPass").value = $("newPass2").value = "";
+        state.lastAction = "created";
+        clearError();
         await refresh();
       } catch (err) { setError(err.message); }
     };
     $("unlockBtn").onclick = async () => {
       try {
-        await api("lumos_app_unlock", { password: $("unlockPass").value });
+        const password = $("unlockPass").value;
+        if (!password) throw new Error(t("needPassword"));
+        await api("lumos_app_unlock", { password });
         $("unlockPass").value = "";
+        state.lastAction = "unlocked";
+        clearError();
         await refresh();
       } catch (err) { setError(err.message); }
     };
-    $("toggleValue").onclick = () => {
-      const input = $("secretValue");
-      input.type = input.type === "password" ? "text" : "password";
-    };
-    $("toggleLogin").onclick = () => {
-      const input = $("loginPass");
-      input.type = input.type === "password" ? "text" : "password";
-    };
+    $("toggleValue").onclick = () => toggleField($("secretValue"), $("toggleValue"));
+    $("toggleLogin").onclick = () => toggleField($("loginPass"), $("toggleLogin"));
     $("saveBtn").onclick = async () => {
       try {
         const req = state.request;
@@ -415,33 +583,35 @@
         };
         await api("lumos_app_save", payload);
         $("secretValue").value = $("loginPass").value = "";
-        $("doneText").textContent = t("saved");
-        show("done");
+        state.lastAction = "saved";
+        setDone("saved");
       } catch (err) { setError(err.message); }
     };
     $("deleteBtn").onclick = async () => {
       try {
         await api("lumos_app_delete", { id: state.request.id });
-        $("doneText").textContent = t("deleted");
-        show("done");
+        state.lastAction = "deleted";
+        setDone("deleted");
       } catch (err) { setError(err.message); }
     };
     $("otpBtn").onclick = async () => {
       try {
         await api("lumos_app_submit_otp", { id: state.request.id, code: $("otpValue").value });
         $("otpValue").value = "";
-        $("doneText").textContent = t("saved");
-        show("done");
+        state.lastAction = "otp";
+        setDone("codeSent");
       } catch (err) { setError(err.message); }
     };
     $("eye").onclick = () => {
       const input = $("revealValue");
       input.type = input.type === "password" ? "text" : "password";
+      updateEyeLabels();
       if (input.type === "text") armHide(input);
     };
     $("eyeLogin").onclick = () => {
       const input = $("revealPass");
       input.type = input.type === "password" ? "text" : "password";
+      updateEyeLabels();
       if (input.type === "text") armHide(input);
     };
     $("copy").onclick = async () => { await navigator.clipboard.writeText($("revealValue").value); };
@@ -460,6 +630,7 @@
       }
       try { await refresh(); }
       catch (err) { setError(err.message); }
+      setInterval(() => { refresh(true).catch(() => {}); }, 1000);
     }
     boot();
   </script>
