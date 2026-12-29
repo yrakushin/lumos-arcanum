@@ -4,6 +4,14 @@
 
 Use it when an AI coding agent needs a password, API key, token, login, or OTP and you do not want that secret in the prompt, the model context, or the chat history.
 
+## Demo
+
+Claude opens the Lumos Arcanum form, a demo key named `readme-demo` is saved on that form, and the chat never receives the value.
+
+<video src="https://raw.githubusercontent.com/yrakushin/lumos-arcanum/main/docs/claude-demo.mp4" controls width="720"></video>
+
+If the player does not load, [download the demo](https://github.com/yrakushin/lumos-arcanum/releases/download/v0.1.0/claude-demo.mp4).
+
 ## Why Lumos Arcanum
 
 AI agents keep asking for credentials. The usual workaround is to paste the secret into the chat. That puts the password in the transcript, the model context, and often the provider logs.
@@ -51,16 +59,21 @@ Do not paste secrets into chat. Do not ask the agent to read the vault, env file
 
 ## Install
 
-Install [Rust](https://rustup.rs/) if needed, then:
+On a Mac with Apple Silicon, install the release binary. No Rust toolchain is required:
 
 ```bash
-git clone https://github.com/yrakushin/lumos-arcanum.git
-cd lumos-arcanum
-cargo build --release
-./target/release/lumos-arcanum install
+curl -fsSL https://raw.githubusercontent.com/yrakushin/lumos-arcanum/main/install.sh | sh
 ```
 
-Or:
+Homebrew:
+
+```bash
+brew tap yrakushin/lumos-arcanum
+brew install lumos-arcanum
+lumos-arcanum install
+```
+
+From source, if you want to build it yourself. Install [Rust](https://rustup.rs/) first:
 
 ```bash
 git clone https://github.com/yrakushin/lumos-arcanum.git
