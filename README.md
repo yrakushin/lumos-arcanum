@@ -8,9 +8,9 @@ Use it when an AI coding agent needs a password, API key, token, login, or OTP a
 
 Claude opens the Lumos Arcanum form, a demo key named `readme-demo` is saved on that form, and the chat never receives the value.
 
-<video src="https://raw.githubusercontent.com/yrakushin/lumos-arcanum/main/docs/claude-demo.mp4" controls width="720"></video>
+![Claude demo of the Lumos Arcanum save form](docs/claude-demo.gif)
 
-If the player does not load, [download the demo](https://github.com/yrakushin/lumos-arcanum/releases/download/v0.1.0/claude-demo.mp4).
+[Download the demo video](https://github.com/yrakushin/lumos-arcanum/releases/download/v0.1.0/claude-demo.mp4).
 
 ## Why Lumos Arcanum
 
@@ -68,8 +68,7 @@ curl -fsSL https://raw.githubusercontent.com/yrakushin/lumos-arcanum/main/instal
 Homebrew:
 
 ```bash
-brew tap yrakushin/lumos-arcanum
-brew install lumos-arcanum
+brew install yrakushin/lumos-arcanum/lumos-arcanum
 lumos-arcanum install
 ```
 
