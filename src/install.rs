@@ -13,17 +13,14 @@ pub fn install() -> Result<()> {
     write_skill(&home.join(".agents/skills/lumos-arcanum/SKILL.md"))?;
     write_skill(&home.join(".cursor/skills/lumos-arcanum/SKILL.md"))?;
     upsert_json_mcp(&home.join(".cursor/mcp.json"), &binary)?;
-    upsert_claude_desktop(
-        &home.join("Library/Application Support/Claude/claude_desktop_config.json"),
-        &binary,
-    )?;
+    upsert_claude_desktop(&claude_desktop_config(&home), &binary)?;
     upsert_toml_server(
         &home.join(".grok/config.toml"),
         "mcp_servers.lumos-arcanum",
         &binary,
     )?;
     upsert_toml_server(
-        &home.join(".codex/config.toml"),
+        &codex_config(&home),
         "mcp_servers.lumos-arcanum",
         &binary,
     )?;
@@ -101,9 +98,37 @@ fn upsert_json_mcp(file: &Path, binary: &Path) -> Result<()> {
     write_json(file, &current)
 }
 
+fn claude_desktop_config(home: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return PathBuf::from(appdata).join("Claude/claude_desktop_config.json");
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return home.join("Library/Application Support/Claude/claude_desktop_config.json");
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        home.join(".config/Claude/claude_desktop_config.json")
+    }
+}
+
+fn codex_config(home: &Path) -> PathBuf {
+    std::env::var_os("CODEX_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"))
+        .join("config.toml")
+}
+
 fn upsert_claude_desktop(file: &Path, binary: &Path) -> Result<()> {
     if !file.exists() && !cfg!(target_os = "macos") {
-        return Ok(());
+        let parent_exists = file.parent().map(Path::exists).unwrap_or(false);
+        if !parent_exists {
+            return Ok(());
+        }
     }
     let mut current = read_json(file, json!({}))?;
     if !current

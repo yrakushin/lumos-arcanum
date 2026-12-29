@@ -129,7 +129,7 @@ async fn handle_rpc(runtime: &Arc<Runtime>, message: &Value) -> Value {
                             }
                         }
                     },
-                    "serverInfo": { "name": "lumos-arcanum", "version": "0.1.0" }
+                    "serverInfo": { "name": "lumos-arcanum", "version": "0.1.1" }
                 }),
             )
         }

@@ -10,7 +10,7 @@ Claude opens the Lumos Arcanum form, a demo key named `readme-demo` is saved on 
 
 ![Claude demo of the Lumos Arcanum save form](docs/claude-demo.gif)
 
-[Download the demo video](https://github.com/yrakushin/lumos-arcanum/releases/download/v0.1.0/claude-demo.mp4).
+[Download the demo video](https://github.com/yrakushin/lumos-arcanum/releases/download/v0.1.1/claude-demo.mp4).
 
 ## Why Lumos Arcanum
 
@@ -72,6 +72,8 @@ brew install yrakushin/lumos-arcanum/lumos-arcanum
 lumos-arcanum install
 ```
 
+On Windows x64, build from source with the GNU toolchain in [WINDOWS.md](WINDOWS.md). Do not use the macOS installer or Homebrew there.
+
 From source, if you want to build it yourself. Install [Rust](https://rustup.rs/) first:
 
 ```bash
@@ -80,7 +82,7 @@ cd lumos-arcanum
 cargo run --release -- install
 ```
 
-The installer writes a new helper binary to `~/.lumos-arcanum/bin/lumos-arcanum`, signs it on macOS, writes the skill to `~/.agents/skills/lumos-arcanum/SKILL.md` and `~/.cursor/skills/lumos-arcanum/SKILL.md`, and points local MCP configs at that binary.
+The installer writes a new helper binary to `~/.lumos-arcanum/bin/lumos-arcanum` on macOS and Linux, or `%USERPROFILE%\.lumos-arcanum\bin\lumos-arcanum.exe` on Windows. It signs the helper on macOS, writes the skill to `~/.agents/skills/lumos-arcanum/SKILL.md` and `~/.cursor/skills/lumos-arcanum/SKILL.md`, and points local MCP configs at that binary.
 
 Reload the chat app after install. First use asks for a vault password on the in-chat form.
 

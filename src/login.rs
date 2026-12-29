@@ -2,6 +2,7 @@ use crate::names::normalize_site;
 use chromiumoxide::browser::{Browser, BrowserConfig};
 use futures::StreamExt;
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::time::Duration;
 
 const SSO_HOSTS: &[&str] = &[
@@ -169,16 +170,24 @@ fn browser_config() -> std::result::Result<BrowserConfig, String> {
 }
 
 fn chrome_path() -> Option<String> {
-    let candidates = [
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Chromium.app/Contents/MacOS/Chromium",
-        "/usr/bin/google-chrome",
-        "/usr/bin/chromium",
-        "/usr/bin/chromium-browser",
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    let mut candidates = vec![
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".to_string(),
+        "/Applications/Chromium.app/Contents/MacOS/Chromium".to_string(),
+        "/usr/bin/google-chrome".to_string(),
+        "/usr/bin/chromium".to_string(),
+        "/usr/bin/chromium-browser".to_string(),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe".to_string(),
     ];
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        candidates.push(
+            PathBuf::from(local)
+                .join(r"Google\Chrome\Application\chrome.exe")
+                .to_string_lossy()
+                .into_owned(),
+        );
+    }
     candidates
         .into_iter()
         .find(|path| std::path::Path::new(path).exists())
-        .map(str::to_string)
 }

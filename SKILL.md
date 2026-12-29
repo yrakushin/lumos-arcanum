@@ -10,7 +10,7 @@ Use this skill whenever a password, API key, token, login, or one-time code is n
 ## Hard rules
 
 - Never ask the user to paste a secret, password, code, or key into the chat.
-- Never read `~/.lumos-arcanum/vault`, env files written by Lumos Arcanum, or the local fallback page.
+- Never read the vault, env files written by Lumos Arcanum, or the local fallback page. The vault is `~/.lumos-arcanum/vault` on macOS and Linux, and `%USERPROFILE%\.lumos-arcanum\vault` on Windows.
 - Never print, echo, or summarize a secret value.
 - The agent may know secret names and whether a secret exists. Nothing else.
 - The secret form opens in the chat. Do not open a browser, a Browser pane, or any other page for it.
@@ -42,4 +42,14 @@ Use a saved login without showing it. SSO, passkey, and captcha stay manual. If 
 
 ## Install
 
-If the tools are missing, clone `https://github.com/yrakushin/lumos-arcanum.git`, run `cargo run --release -- install` from that directory, and ask the user to reload MCP.
+If the tools are missing, install Lumos Arcanum and ask the user to reload MCP.
+
+On macOS Apple Silicon, install the release binary:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yrakushin/lumos-arcanum/main/install.sh | sh
+```
+
+On Windows, do not use that macOS installer. Follow `WINDOWS.md` from `https://github.com/yrakushin/lumos-arcanum`: build the x64 GNU release binary, then run `lumos-arcanum.exe install`. The helper is `%USERPROFILE%\.lumos-arcanum\bin\lumos-arcanum.exe`. Codex reads `%CODEX_HOME%\config.toml` when `CODEX_HOME` is set, otherwise `%USERPROFILE%\.codex\config.toml`.
+
+On other systems, clone `https://github.com/yrakushin/lumos-arcanum.git`, run `cargo run --release -- install` from that directory, and ask the user to reload MCP.
