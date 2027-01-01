@@ -117,6 +117,14 @@ fn missing_vault_password_returns_a_json_card_error() {
     assert!(app_tools.len() >= 8);
     for tool in app_tools {
         assert_eq!(tool.pointer("/_meta/ui/visibility"), Some(&json!(["app"])));
+        let fields = tool["inputSchema"]["properties"].as_object().unwrap();
+        assert!(fields.contains_key("cardToken"));
+        match tool["name"].as_str().unwrap() {
+            "lumos_app_status" => assert_eq!(fields.len(), 1),
+            "lumos_app_save" => assert_eq!(fields.len(), 10),
+            "lumos_app_submit_otp" => assert_eq!(fields.len(), 3),
+            _ => assert_eq!(fields.len(), 2),
+        }
     }
 
     let rejected = server.req(
@@ -168,6 +176,34 @@ fn missing_vault_password_returns_a_json_card_error() {
 }
 
 #[test]
+fn native_cards_and_idle_helpers_need_no_fallback_url() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = Server::start(home.path());
+    server.req(
+        1,
+        "initialize",
+        json!({
+            "capabilities": {"extensions": {"io.modelcontextprotocol/ui": {
+                "mimeTypes": ["text/html;profile=mcp-app"]
+            }}}
+        }),
+    );
+    let card = server.req(
+        2,
+        "tools/call",
+        json!({
+            "name":"lumos_request_secret",
+            "arguments":{"name":"sample","reason":"test reason"}
+        }),
+    );
+    assert_eq!(card["result"]["structuredContent"]["status"], "pending");
+    assert!(card.pointer("/result/_meta/ui/resourceUri").is_some());
+    assert!(!card.to_string().contains("127.0.0.1"));
+    assert!(!card.to_string().contains("test reason"));
+    assert!(!home.path().join("vault").exists());
+}
+
+#[test]
 fn unlock_wait_does_not_block_status_or_card_tools() {
     let home = tempfile::tempdir().unwrap();
     let mut server = Server::start(home.path());
@@ -181,6 +217,11 @@ fn unlock_wait_does_not_block_status_or_card_tools() {
         }),
     );
     server.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+
+    let idle = server.req(10, "tools/call", json!({"name":"lumos_status"}));
+    assert!(idle["result"]["structuredContent"]
+        .get("fallback")
+        .is_none());
 
     let resource = server.req(
         2,
@@ -236,6 +277,15 @@ fn unlock_wait_does_not_block_status_or_card_tools() {
     );
     let unlocked_text = unlocked["result"]["content"][0]["text"].as_str().unwrap();
     assert!(unlocked_text.contains("unlocked"));
+    let second = server.req(
+        7,
+        "tools/call",
+        json!({"name":"lumos_request_otp","arguments":{"reason":"Test"}}),
+    );
+    assert_eq!(
+        second["result"]["structuredContent"]["fallback"],
+        unlock["result"]["structuredContent"]["fallback"]
+    );
 }
 
 #[test]

@@ -10,7 +10,7 @@ Claude opens the Lumos Arcanum form, a demo key named `readme-demo` is saved on 
 
 ![Claude demo of the Lumos Arcanum save form](docs/claude-demo.gif)
 
-[Download the demo video](https://github.com/yrakushin/lumos-arcanum/releases/download/v0.1.1/claude-demo.mp4).
+[Download the demo video](https://github.com/yrakushin/lumos-arcanum/releases/download/v0.2.0/claude-demo.mp4).
 
 ## Why Lumos Arcanum
 
@@ -82,7 +82,7 @@ cd lumos-arcanum
 cargo run --release -- install
 ```
 
-The installer writes a new helper binary to `~/.lumos-arcanum/bin/lumos-arcanum` on macOS and Linux, or `%USERPROFILE%\.lumos-arcanum\bin\lumos-arcanum.exe` on Windows. It signs the helper on macOS, writes the skill to `~/.agents/skills/lumos-arcanum/SKILL.md` and `~/.cursor/skills/lumos-arcanum/SKILL.md`, and points local MCP configs at that binary.
+The installer writes a new helper binary to `~/.lumos-arcanum/bin/lumos-arcanum` on macOS and Linux, or `%USERPROFILE%\.lumos-arcanum\bin\lumos-arcanum.exe` on Windows. It signs the helper on macOS, writes `SKILL.md` and the on-demand [installation guide](INSTALL.md) to both `~/.agents/skills/lumos-arcanum/` and `~/.cursor/skills/lumos-arcanum/`, and points local MCP configs at that binary.
 
 Reload the chat app after install. First use asks for a vault password on the in-chat form.
 
@@ -100,7 +100,9 @@ Lumos Arcanum is a local stdio MCP server. After install, the helper is register
 
 When the host can show an in-chat form, Lumos Arcanum opens that form in the chat and waits until you finish. You type the secret on that form. The model receives names and status only.
 
-When a host can render MCP Apps, the helper also serves `ui://lumos-arcanum/card.html`. Do not open a browser for the form, do not fetch the local fallback page from the agent, and do not paste the secret into chat.
+Hosts advertising form elicitation receive only the ten public tools. Otherwise the helper offers `ui://lumos-arcanum/card.html` and eight app-only actions. HTML card requests return `pending` immediately. Wait for the user to finish before checking `lumos_status`; retry a list or login that only opened an unlock card. The card refreshes on host results and focus, with a five-second backup check while visible for changes such as OTP requests.
+
+Only hosts that advertise neither forms nor the MCP Apps HTML MIME type need a local fallback URL. The helper starts the loopback listener on the first card request for these hosts, not on startup or status checks. Do not open a browser for the form, fetch the local fallback page from the agent, or paste a secret into chat.
 
 The form can create or unlock the vault, save, reveal, replace, or delete a secret, and collect a one-time code.
 
@@ -109,7 +111,7 @@ The form can create or unlock the vault, save, reveal, replace, or delete a secr
 | Tool | What the agent can do |
 | --- | --- |
 | `lumos_status` | See whether the vault is missing, locked, or unlocked |
-| `lumos_list` | List secret names only |
+| `lumos_list` | List names grouped by type; optionally filter by `name` and/or `site` |
 | `lumos_unlock` | Open the vault password form |
 | `lumos_request_secret` | Ask you to save a password, API key, or login |
 | `lumos_reveal` | Show a saved secret to you, not to the model |
@@ -122,7 +124,9 @@ The form can create or unlock the vault, save, reveal, replace, or delete a secr
 
 The vault file is `~/.lumos-arcanum/vault`. Tests and isolated runs can set `LUMOS_HOME` to another directory.
 
-Public listing returns names, kinds, labels, sites, whether a login has a username, and update times. Values, usernames, and passwords stay in the encrypted payload.
+`lumos_list` defaults to `{"secret":["api-key"],"login":["site:example.org"]}`. `name` matches an exact, case-sensitive name; `site` accepts a host or URL and matches the normalized host, not subdomains. Both filters apply when combined.
+
+Clients expecting the original list format should pass `{"detailed":true}`. This returns the array in text and `structuredContent.items` with names, kinds, labels, sites, whether a login has a username, and update times. Neither format returns values, usernames, or passwords.
 
 ## Hosts
 

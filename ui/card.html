@@ -529,12 +529,15 @@
     }
 
     async function refresh(quiet = false) {
+      const version = ++refreshVersion;
       const status = await api("lumos_app_status");
+      if (version !== refreshVersion || closedCard) return;
       const pending = activeRequest(status);
       const sameRequest = Boolean(pending && state.request && pending.id === state.request.id);
+      const sameVault = state.vault === status.vault;
       state.vault = status.vault;
 
-      if (quiet && sameRequest && BUSY_VIEWS.has(state.view)) return;
+      if (quiet && sameVault && sameRequest && BUSY_VIEWS.has(state.view)) return;
       if (quiet && !pending && (state.view === "done" || BUSY_VIEWS.has(state.view))) {
         if (status.vault === "missing" && state.view !== "create") {
           state.request = pending;
@@ -547,7 +550,7 @@
           clearError();
           return show("unlock");
         }
-        if (state.view === "done" || BUSY_VIEWS.has(state.view)) return;
+        if (sameVault && !state.request) return;
       }
 
       state.request = pending;
@@ -643,6 +646,8 @@
     }
 
     async function closeCard() {
+      closedCard = true;
+      stopRefresh();
       try {
         if (state.request?.id) await api("lumos_app_cancel", { id: state.request.id });
       } catch {}
@@ -753,12 +758,47 @@
     $("copy").onclick = async () => { await copyValue($("revealValue"), $("copy")); };
     $("copyLogin").onclick = async () => { await copyValue($("revealPass"), $("copyLogin")); };
 
+    let closedCard = false;
+    let refreshVersion = 0;
+    let refreshTimer;
+    let refreshing = false;
+    let refreshQueued = false;
+
+    function stopRefresh() {
+      clearTimeout(refreshTimer);
+      refreshQueued = false;
+      ++refreshVersion;
+    }
+
+    // Tool results and returning to the card refresh immediately. OTP requests
+    // can arrive while login is still running, without a host notification.
+    async function syncCard() {
+      clearTimeout(refreshTimer);
+      if (closedCard || document.hidden) return;
+      if (refreshing) {
+        refreshQueued = true;
+        return;
+      }
+      refreshing = true;
+      try {
+        await refresh(true);
+      } catch (err) {
+        if (!state.view) setError(err.message);
+      } finally {
+        refreshing = false;
+        if (!closedCard && !document.hidden) {
+          refreshTimer = setTimeout(syncCard, refreshQueued ? 0 : 5000);
+        }
+        refreshQueued = false;
+      }
+    }
+
     async function boot() {
       if (window.parent === window) document.documentElement.classList.add("standalone");
       applyLang();
       if (window.parent !== window && window.LumosMcp?.App) {
         try {
-          const app = new window.LumosMcp.App({ name: "LumosArcanum", version: "0.1.0" });
+          const app = new window.LumosMcp.App({ name: "LumosArcanum", version: "0.2.0" });
           app.addEventListener("hostcontextchanged", (changed) => applyHost(changed));
           await app.connect();
           applyHost(app.getHostContext());
@@ -767,9 +807,12 @@
           state.mcp = null;
         }
       }
-      try { await refresh(); }
-      catch (err) { setError(err.message); }
-      setInterval(() => { refresh(true).catch(() => {}); }, 1000);
+      state.mcp?.addEventListener("toolresult", syncCard);
+      document.addEventListener("visibilitychange", () => document.hidden ? stopRefresh() : syncCard());
+      window.addEventListener("focus", syncCard);
+      window.addEventListener("pagehide", stopRefresh);
+      window.addEventListener("pageshow", (event) => { if (event.persisted) syncCard(); });
+      await syncCard();
     }
     boot();
   </script>

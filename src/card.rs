@@ -2,10 +2,17 @@ const CARD_HTML: &str = include_str!("../ui/card.html");
 const MCP_APP_JS: &str = include_str!("../ui/mcp-app.js");
 
 pub fn load_card_html(card_token: &str) -> String {
-    let sdk = rewrite_sdk(MCP_APP_JS);
+    render_card(card_token, &rewrite_sdk(MCP_APP_JS))
+}
+
+pub fn standalone_card_html(card_token: &str) -> String {
+    render_card(card_token, "")
+}
+
+fn render_card(card_token: &str, sdk: &str) -> String {
     let token = serde_json::to_string(card_token).unwrap_or_else(|_| "\"\"".into());
     CARD_HTML
-        .replace("/*SDK*/", &sdk)
+        .replace("/*SDK*/", sdk)
         .replace("/*CARD_TOKEN*/", &token)
 }
 

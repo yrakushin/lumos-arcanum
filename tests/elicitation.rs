@@ -76,6 +76,13 @@ fn unlock_form_stays_in_chat_and_hides_the_password_from_the_model() {
     assert_eq!(initialized.get("id"), Some(&json!(1)));
     server.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
 
+    server.send(json!({ "jsonrpc": "2.0", "id": 10, "method": "tools/list" }));
+    let catalog = server.recv();
+    let tools = catalog["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 10);
+    assert!(tools.iter().all(|tool| tool.get("_meta").is_none()));
+    assert!(!catalog.to_string().contains("lumos_app_"));
+
     server.send(json!({
         "jsonrpc": "2.0",
         "id": 2,
@@ -169,6 +176,34 @@ fn unlock_form_stays_in_chat_and_hides_the_password_from_the_model() {
     assert!(status_text.contains("unlocked"));
     assert!(!status_text.contains("127.0.0.1"));
     assert!(!status_text.contains("fallback"));
+    assert!(!status_text.contains("Save a test secret."));
+    assert_eq!(
+        status["result"]["structuredContent"]["pending"]["status"],
+        "saved"
+    );
+
+    for (args, expected) in [
+        (json!({}), json!({"secret":["ключ"],"login":[]})),
+        (json!({"name":"absent"}), json!({"secret":[],"login":[]})),
+    ] {
+        server.send(json!({
+            "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+            "params": {"name": "lumos_list", "arguments": args}
+        }));
+        let result = &server.recv()["result"];
+        assert_eq!(result["structuredContent"], expected);
+        assert_eq!(result["content"][0]["text"], expected.to_string());
+    }
+    server.send(json!({
+        "jsonrpc": "2.0", "id": 12, "method": "tools/call",
+        "params": {"name": "lumos_list", "arguments": {"name":"ключ","detailed":true}}
+    }));
+    let detailed = server.recv();
+    let items = &detailed["result"]["structuredContent"]["items"];
+    assert_eq!(items[0]["name"], "ключ");
+    assert!(items[0]["updatedAt"].is_string());
+    assert_eq!(detailed["result"]["content"][0]["text"], items.to_string());
+    assert!(!detailed.to_string().contains("dummy-test-value"));
 
     server.send(json!({
         "jsonrpc": "2.0",

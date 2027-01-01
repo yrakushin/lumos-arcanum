@@ -1,5 +1,5 @@
 use crate::app::handle_app;
-use crate::card::load_card_html;
+use crate::card::standalone_card_html;
 use crate::error::Result;
 use crate::session::Session;
 use axum::body::Bytes;
@@ -25,19 +25,16 @@ struct AppState {
     card_token: String,
     open_token: String,
     card_cookie: String,
-    html: String,
 }
 
 pub async fn start_fallback(session: Session, card_token: String) -> Result<Fallback> {
     let open_token = random_hex();
     let card_cookie = random_hex();
-    let html = load_card_html(&card_token);
     let state = AppState {
         session,
         card_token,
         open_token: open_token.clone(),
         card_cookie,
-        html,
     };
     let app = Router::new()
         .route("/card", get(card_page))
@@ -65,7 +62,7 @@ async fn card_page(
         "lumos={}; HttpOnly; SameSite=Strict; Path=/",
         state.card_cookie
     );
-    let mut response = (StatusCode::OK, state.html).into_response();
+    let mut response = (StatusCode::OK, standalone_card_html(&state.card_token)).into_response();
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,

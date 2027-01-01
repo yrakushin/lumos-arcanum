@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const SKILL: &str = include_str!("../SKILL.md");
+const INSTALL_GUIDE: &str = include_str!("../INSTALL.md");
 
 pub fn install() -> Result<()> {
     let home = dirs_home();
@@ -19,11 +20,7 @@ pub fn install() -> Result<()> {
         "mcp_servers.lumos-arcanum",
         &binary,
     )?;
-    upsert_toml_server(
-        &codex_config(&home),
-        "mcp_servers.lumos-arcanum",
-        &binary,
-    )?;
+    upsert_toml_server(&codex_config(&home), "mcp_servers.lumos-arcanum", &binary)?;
     register_claude_code(&binary);
     println!("Lumos Arcanum installed. Reload the chat app so the MCP server and skill load.");
     Ok(())
@@ -79,6 +76,7 @@ fn write_skill(path: &Path) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
     fs::write(path, SKILL)?;
+    fs::write(path.with_file_name("INSTALL.md"), INSTALL_GUIDE)?;
     Ok(())
 }
 

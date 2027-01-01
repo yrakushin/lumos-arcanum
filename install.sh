@@ -2,7 +2,7 @@
 set -eu
 
 repo="yrakushin/lumos-arcanum"
-version="${LUMOS_VERSION:-v0.1.1}"
+version="${LUMOS_VERSION:-v0.2.0}"
 os="$(uname -s)"
 arch="$(uname -m)"
 

@@ -38,6 +38,10 @@ pub fn create_vault(password: &str) -> Result<Value> {
 }
 
 pub fn create_vault_at(password: &str, file: &Path) -> Result<Value> {
+    create_unlocked_at(password, file).map(|(_, data)| data)
+}
+
+pub(crate) fn create_unlocked_at(password: &str, file: &Path) -> Result<(Vec<u8>, Value)> {
     if password.len() < 8 {
         return Err(LumosError::msg(
             "Vault password must be at least 8 characters.",
@@ -47,8 +51,11 @@ pub fn create_vault_at(password: &str, file: &Path) -> Result<Value> {
         return Err(LumosError::msg("Vault already exists."));
     }
     let data = json!({ "secrets": {} });
-    write_encrypted(file, password, &data)?;
-    Ok(data)
+    let mut salt = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut salt);
+    let key = derive_key(password, &salt)?;
+    write_encrypted_with_key(file, &key, &data, Some(salt.to_vec()))?;
+    Ok((key, data))
 }
 
 pub fn unlock_vault(password: &str) -> Result<(Vec<u8>, Value)> {
@@ -129,13 +136,6 @@ pub fn delete_secret(data: &mut Value, name: &str) -> Result<()> {
         return Err(LumosError::msg("Secret not found."));
     }
     Ok(())
-}
-
-fn write_encrypted(file: &Path, password: &str, data: &Value) -> Result<()> {
-    let mut salt = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut salt);
-    let key = derive_key(password, &salt)?;
-    write_encrypted_with_key(file, &key, data, Some(salt.to_vec()))
 }
 
 fn write_encrypted_with_key(

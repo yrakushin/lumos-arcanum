@@ -1,6 +1,6 @@
 [package]
 name = "lumos-arcanum"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "LicenseRef-SUL-1.0"
 description = "Secret card for local AI chats. Values stay out of the model and the transcript."

@@ -1,9 +1,9 @@
 class LumosArcanum < Formula
   desc "Local MCP vault that collects secrets in chat without showing them to the model"
   homepage "https://github.com/yrakushin/lumos-arcanum"
-  url "https://github.com/yrakushin/lumos-arcanum/releases/download/v0.1.1/lumos-arcanum-macos-arm64"
-  version "0.1.1"
-  sha256 "53342ad53510011a2fa2f74a0a1c938b0734ca901a430899a6b29e629ca3b5cc"
+  url "https://github.com/yrakushin/lumos-arcanum/releases/download/v0.2.0/lumos-arcanum-macos-arm64"
+  version "0.2.0"
+  sha256 "99d35140dc379bf0d2027bbfac51208d087753ec86054b289a94149297444f0b"
   license "LicenseRef-SUL-1.0"
 
   depends_on arch: :arm64

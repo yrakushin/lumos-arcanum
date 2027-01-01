@@ -1,6 +1,9 @@
 use crate::error::{LumosError, Result};
+use crate::names::normalize_site;
+use crate::paths::vault_path;
 use crate::vault::{
-    create_vault, delete_secret, list_public, put_secret, save_vault, unlock_vault, vault_exists,
+    create_unlocked_at, delete_secret, list_public, public_entry, put_secret, save_vault,
+    unlock_vault, vault_exists,
 };
 use rand::RngCore;
 use serde_json::{json, Value};
@@ -56,20 +59,72 @@ impl Session {
         Ok(list_public(inner.data.as_ref().unwrap()))
     }
 
+    pub async fn contains_name(&self, name: &str) -> Result<bool> {
+        let inner = self.inner.lock().await;
+        assert_unlocked(&inner)?;
+        Ok(inner.data.as_ref().unwrap()["secrets"].get(name).is_some())
+    }
+
+    pub async fn public_listing(
+        &self,
+        name: Option<&str>,
+        site: Option<&str>,
+        detailed: bool,
+    ) -> Result<Value> {
+        let inner = self.inner.lock().await;
+        assert_unlocked(&inner)?;
+        let secrets = inner.data.as_ref().unwrap()["secrets"]
+            .as_object()
+            .ok_or_else(|| LumosError::msg("Vault data is invalid."))?;
+        let site = site.map(normalize_site);
+        let mut items = Vec::new();
+        let mut keys = Vec::new();
+        let mut logins = Vec::new();
+        for (key, entry) in secrets {
+            if name.is_some_and(|n| n != key) {
+                continue;
+            }
+            if let Some(host) = &site {
+                if !entry["site"]
+                    .as_str()
+                    .is_some_and(|s| normalize_site(s) == *host)
+                {
+                    continue;
+                }
+            }
+            if detailed {
+                items.push(public_entry(key, entry));
+            } else if entry["kind"] == "login" {
+                logins.push(key);
+            } else {
+                keys.push(key);
+            }
+        }
+        if detailed {
+            Ok(json!({ "items": items }))
+        } else {
+            Ok(json!({ "secret": keys, "login": logins }))
+        }
+    }
+
     pub async fn create(&self, password: &str) -> Result<Value> {
-        create_vault(password)?;
-        self.unlock(password).await
+        let (key, data) = create_unlocked_at(password, &vault_path())?;
+        Ok(self.set_unlocked(key, data).await)
     }
 
     pub async fn unlock(&self, password: &str) -> Result<Value> {
         let (key, data) = unlock_vault(password)?;
+        Ok(self.set_unlocked(key, data).await)
+    }
+
+    async fn set_unlocked(&self, key: Vec<u8>, data: Value) -> Value {
         let mut inner = self.inner.lock().await;
         inner.key = Some(key);
         inner.data = Some(data);
-        Ok(json!({
+        json!({
             "vault": vault_state(&inner),
             "pending": inner.pending.as_ref().map(public_request).unwrap_or(Value::Null),
-        }))
+        })
     }
 
     pub async fn lock(&self) -> Value {

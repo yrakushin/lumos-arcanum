@@ -1,6 +1,7 @@
 use crate::app::{handle_app, require_card_token};
 use crate::card::load_card_html;
 use crate::envfile::write_env_value;
+use crate::fallback::{start_fallback, Fallback};
 use crate::login::fill_login;
 use crate::names::{assert_name, login_name, normalize_site};
 use crate::session::Session;
@@ -10,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{oneshot, Mutex, OnceCell};
 
 const CARD_URI: &str = "ui://lumos-arcanum/card.html";
 const MIME: &str = "text/html;profile=mcp-app";
@@ -19,7 +20,6 @@ const ELICIT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 pub struct Helper {
     pub session: Session,
     pub card_token: String,
-    pub fallback_url: String,
 }
 
 struct Runtime {
@@ -28,6 +28,8 @@ struct Runtime {
     pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
     next_id: AtomicU64,
     form_elicitation: AtomicBool,
+    native_card: AtomicBool,
+    fallback: OnceCell<Fallback>,
     elicit_lock: Mutex<()>,
 }
 
@@ -38,6 +40,8 @@ pub async fn serve_stdio(helper: Helper) -> std::io::Result<()> {
         pending: Mutex::new(HashMap::new()),
         next_id: AtomicU64::new(1),
         form_elicitation: AtomicBool::new(false),
+        native_card: AtomicBool::new(false),
+        fallback: OnceCell::new(),
         elicit_lock: Mutex::new(()),
     });
     let stdin = BufReader::new(tokio::io::stdin());
@@ -112,8 +116,14 @@ async fn handle_rpc(runtime: &Arc<Runtime>, message: &Value) -> Value {
     let params = message.get("params").cloned().unwrap_or(json!({}));
     match method {
         "initialize" => {
-            runtime.form_elicitation.store(
-                client_supports_form_elicitation(&params),
+            runtime
+                .form_elicitation
+                .store(client_supports_form_elicitation(&params), Ordering::SeqCst);
+            runtime.native_card.store(
+                params
+                    .pointer("/capabilities/extensions/io.modelcontextprotocol~1ui/mimeTypes")
+                    .and_then(Value::as_array)
+                    .is_some_and(|types| types.iter().any(|mime| mime == MIME)),
                 Ordering::SeqCst,
             );
             ok(
@@ -129,12 +139,15 @@ async fn handle_rpc(runtime: &Arc<Runtime>, message: &Value) -> Value {
                             }
                         }
                     },
-                    "serverInfo": { "name": "lumos-arcanum", "version": "0.1.1" }
+                    "serverInfo": { "name": "lumos-arcanum", "version": env!("CARGO_PKG_VERSION") }
                 }),
             )
         }
         "ping" => ok(id, json!({})),
-        "tools/list" => ok(id, json!({ "tools": tool_list() })),
+        "tools/list" => ok(
+            id,
+            json!({ "tools": tool_list(!runtime.form_elicitation.load(Ordering::SeqCst)) }),
+        ),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
@@ -176,7 +189,11 @@ fn client_supports_form_elicitation(params: &Value) -> bool {
     let Some(elicitation) = params.pointer("/capabilities/elicitation") else {
         return false;
     };
-    if elicitation.as_object().map(|obj| obj.is_empty()).unwrap_or(false) {
+    if elicitation
+        .as_object()
+        .map(|obj| obj.is_empty())
+        .unwrap_or(false)
+    {
         return true;
     }
     elicitation.get("form").is_some()
@@ -185,7 +202,13 @@ fn client_supports_form_elicitation(params: &Value) -> bool {
 async fn call_tool(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Value {
     if name.starts_with("lumos_app_") {
         return match require_card_token(&runtime.helper.card_token, args) {
-            Ok(()) => match handle_app(&runtime.helper.session, &runtime.helper.card_token, name, args).await
+            Ok(()) => match handle_app(
+                &runtime.helper.session,
+                &runtime.helper.card_token,
+                name,
+                args,
+            )
+            .await
             {
                 Ok(result) => json!({
                     "content": [{ "type": "text", "text": result.to_string() }]
@@ -204,15 +227,14 @@ async fn call_tool(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Value {
 
     match name {
         "lumos_status" => {
-            let status = model_status(runtime, runtime.helper.session.status().await);
+            let status = model_status(runtime.helper.session.status().await);
             model_text(&status.to_string(), status)
         }
         "lumos_lock" => {
-            let _ = runtime.helper.session.lock().await;
-            let status = model_status(runtime, runtime.helper.session.status().await);
+            let status = model_status(runtime.helper.session.lock().await);
             model_text(&status.to_string(), status)
         }
-        "lumos_list" => list_secrets(runtime).await,
+        "lumos_list" => list_secrets(runtime, args).await,
         "lumos_unlock" => unlock_vault_tool(runtime, args).await,
         "lumos_request_secret" => request_secret(runtime, args).await,
         "lumos_reveal" => reveal_secret(runtime, args).await,
@@ -227,7 +249,7 @@ async fn call_tool(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Value {
     }
 }
 
-async fn list_secrets(runtime: &Runtime) -> Value {
+async fn list_secrets(runtime: &Runtime, args: &Value) -> Value {
     if runtime
         .helper
         .session
@@ -238,7 +260,8 @@ async fn list_secrets(runtime: &Runtime) -> Value {
         != Some("unlocked")
     {
         if runtime.form_elicitation.load(Ordering::SeqCst) {
-            if let Err(err) = ensure_unlocked(runtime, "Unlock the vault to list secret names.").await
+            if let Err(err) =
+                ensure_unlocked(runtime, "Unlock the vault to list secret names.").await
             {
                 return model_text(&err, json!({ "status": "locked" }));
             }
@@ -251,8 +274,22 @@ async fn list_secrets(runtime: &Runtime) -> Value {
             .await;
         }
     }
-    match runtime.helper.session.list().await {
-        Ok(items) => model_text(&json!(items).to_string(), json!({ "items": items })),
+    let detailed = args["detailed"] == true;
+    match runtime
+        .helper
+        .session
+        .public_listing(args["name"].as_str(), args["site"].as_str(), detailed)
+        .await
+    {
+        Ok(listing) => {
+            // Keep the original array and structured items for clients requesting details.
+            let text = if detailed {
+                &listing["items"]
+            } else {
+                &listing
+            };
+            model_text(&text.to_string(), listing)
+        }
         Err(err) => model_text(&err.to_string(), json!({})),
     }
 }
@@ -264,7 +301,10 @@ async fn unlock_vault_tool(runtime: &Runtime, args: &Value) -> Value {
         .unwrap_or("Unlock the vault.");
     if runtime.form_elicitation.load(Ordering::SeqCst) {
         return match ensure_unlocked(runtime, reason).await {
-            Ok(status) => model_text(&status.to_string(), status),
+            Ok(status) => {
+                let status = model_status(status);
+                model_text(&status.to_string(), status)
+            }
             Err(err) => model_text(&err, json!({ "status": "locked" })),
         };
     }
@@ -342,18 +382,12 @@ async fn replace_secret(runtime: &Runtime, args: &Value) -> Value {
         if let Err(err) = ensure_unlocked(runtime, "Unlock the vault to replace a secret.").await {
             return model_text(&err, json!({ "status": "locked" }));
         }
-        if runtime
+        if !runtime
             .helper
             .session
-            .list()
+            .contains_name(secret)
             .await
-            .ok()
-            .and_then(|items| {
-                items.into_iter().find(|item| {
-                    item.get("name").and_then(Value::as_str) == Some(secret)
-                })
-            })
-            .is_none()
+            .unwrap_or(false)
         {
             return model_text(
                 "Secret not found.",
@@ -693,7 +727,8 @@ async fn elicit_save(
             }
         }
     }
-    let mut message = format!("{reason}\nType the secret on this form. The model will not see the value.");
+    let mut message =
+        format!("{reason}\nType the secret on this form. The model will not see the value.");
     let content = loop {
         let content = elicit_form(
             runtime,
@@ -719,7 +754,9 @@ async fn elicit_save(
         match assert_name(chosen) {
             Ok(_) => break content,
             Err(err) => {
-                message = format!("{err}\nType the secret on this form. The model will not see the value.");
+                message = format!(
+                    "{err}\nType the secret on this form. The model will not see the value."
+                );
             }
         }
     };
@@ -737,7 +774,11 @@ async fn elicit_save(
         }))
         .await
         .map_err(|err| err.to_string())?;
-    let id = pending.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let id = pending
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let saved = match runtime.helper.session.save_from_card(&id, &content).await {
         Ok(saved) => saved,
         Err(err) => {
@@ -802,8 +843,14 @@ async fn elicit_reveal(runtime: &Runtime, name: &str, reason: &str) -> Result<Va
     let message = if revealed.get("kind").and_then(Value::as_str) == Some("login") {
         format!(
             "Login for {name}\nUsername: {}\nPassword: {}\nClose this form when you are done.",
-            revealed.get("username").and_then(Value::as_str).unwrap_or(""),
-            revealed.get("password").and_then(Value::as_str).unwrap_or("")
+            revealed
+                .get("username")
+                .and_then(Value::as_str)
+                .unwrap_or(""),
+            revealed
+                .get("password")
+                .and_then(Value::as_str)
+                .unwrap_or("")
         )
     } else {
         format!(
@@ -849,7 +896,11 @@ async fn elicit_delete(runtime: &Runtime, name: &str, reason: &str) -> Result<Va
         .open_request(json!({ "mode": "delete", "name": name, "reason": reason }))
         .await
         .map_err(|err| err.to_string())?;
-    let id = pending.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let id = pending
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     match runtime.helper.session.delete_from_card(&id).await {
         Ok(result) => Ok(result),
         Err(err) => {
@@ -884,7 +935,11 @@ async fn elicit_otp(runtime: &Runtime, name: &str, reason: &str) -> Result<Value
         }))
         .await
         .map_err(|err| err.to_string())?;
-    let id = pending.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let id = pending
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     match runtime.helper.session.submit_otp(&id, code).await {
         Ok(result) => Ok(result),
         Err(err) => {
@@ -896,7 +951,10 @@ async fn elicit_otp(runtime: &Runtime, name: &str, reason: &str) -> Result<Value
 
 async fn elicit_form(runtime: &Runtime, message: &str, schema: Value) -> Result<Value, String> {
     let _guard = runtime.elicit_lock.lock().await;
-    let id = format!("lumos-elicit-{}", runtime.next_id.fetch_add(1, Ordering::SeqCst));
+    let id = format!(
+        "lumos-elicit-{}",
+        runtime.next_id.fetch_add(1, Ordering::SeqCst)
+    );
     let (tx, rx) = oneshot::channel();
     runtime.pending.lock().await.insert(id.clone(), tx);
     write_stdout(
@@ -932,45 +990,55 @@ async fn elicit_form(runtime: &Runtime, message: &str, schema: Value) -> Result<
 }
 
 async fn open_card(runtime: &Runtime, request: Value, message: &str) -> Value {
-    let pending = match runtime.helper.session.open_request(request).await {
-        Ok(pending) => pending,
-        Err(err) => {
-            return model_text(
-                &err.to_string(),
-                with_fallback(&runtime.helper, json!({})),
-            )
+    // Older hosts don't advertise MCP Apps, so retain both paths for them.
+    // Start before creating a pending request: bind failure must not strand a card.
+    let fallback = if runtime.native_card.load(Ordering::SeqCst) {
+        None
+    } else {
+        match runtime
+            .fallback
+            .get_or_try_init(|| {
+                start_fallback(
+                    runtime.helper.session.clone(),
+                    runtime.helper.card_token.clone(),
+                )
+            })
+            .await
+        {
+            Ok(page) => Some(&page.url),
+            Err(_) => {
+                return model_text("Could not open the local card.", json!({"status":"failed"}))
+            }
         }
     };
-    let extra = with_fallback(
-        &runtime.helper,
-        json!({
-            "status": "pending",
-            "pending": pending,
-            "fallback": runtime.helper.fallback_url,
-        }),
+    let pending = match runtime.helper.session.open_request(request).await {
+        Ok(pending) => pending,
+        Err(err) => return model_text(&err.to_string(), json!({ "status": "pending" })),
+    };
+    let mut extra = json!({ "status": "pending", "pending": model_request(&pending) });
+    let mut text = format!(
+        "{message} Status: pending. Wait for the in-chat form; never request secrets in chat."
     );
-    card_result(
-        &format!(
-            "{message} Status: pending. The in-chat form is the Lumos Arcanum card. Fallback page: {}. Do not ask the user to paste a secret into chat.",
-            runtime.helper.fallback_url
-        ),
-        extra,
-    )
+    if let Some(url) = fallback {
+        extra["fallback"] = json!(url);
+        text.push_str(&format!(" Fallback page: {url}"));
+    }
+    card_result(&text, extra)
 }
 
-fn model_status(runtime: &Runtime, status: Value) -> Value {
-    if runtime.form_elicitation.load(Ordering::SeqCst) {
-        status
-    } else {
-        with_fallback(&runtime.helper, status)
+fn model_request(request: &Value) -> Value {
+    let mut summary = json!({ "status": request["status"], "mode": request["mode"] });
+    if request["name"].is_string() {
+        summary["name"] = request["name"].clone();
     }
+    summary
 }
 
-fn with_fallback(helper: &Helper, mut value: Value) -> Value {
-    if let Some(obj) = value.as_object_mut() {
-        obj.insert("fallback".into(), json!(helper.fallback_url));
+fn model_status(mut status: Value) -> Value {
+    if status["pending"].is_object() {
+        status["pending"] = model_request(&status["pending"]);
     }
-    value
+    status
 }
 
 fn is_true(value: Option<&Value>) -> bool {
@@ -1008,90 +1076,146 @@ fn card_resource_meta() -> Value {
     })
 }
 
-fn tool_list() -> Vec<Value> {
+fn tool_list(include_card: bool) -> Vec<Value> {
+    let ui_tool = |name: &str, description: &str, schema: Value| {
+        let meta = include_card.then(|| {
+            json!({
+                "ui": { "resourceUri": CARD_URI, "visibility": ["model", "app"] },
+                "ui/resourceUri": CARD_URI
+            })
+        });
+        tool(name, description, schema, meta)
+    };
     let mut tools = vec![
-        tool("lumos_status", "Return whether the Lumos Arcanum vault exists and is unlocked. Never returns secret values.", json!({ "type": "object", "properties": {} }), None),
-        ui_tool("lumos_list", "List saved secret names and whether each is a login. Never returns values, usernames, or passwords.", json!({ "type": "object", "properties": {} })),
-        ui_tool("lumos_request_secret", "Open the Lumos Arcanum form in the chat so the user can save a password, API key, or login. The model never receives the value.", json!({
-            "type": "object",
-            "properties": {
-                "name": { "type": "string" },
-                "reason": { "type": "string" },
-                "kind": { "type": "string", "enum": ["secret", "login"] },
-                "site": { "type": "string" },
-                "label": { "type": "string" },
-                "envFile": { "type": "string" }
-            },
-            "required": ["reason"]
-        })),
-        ui_tool("lumos_reveal", "Open the Lumos Arcanum form in the chat so the user can reveal a saved secret. The value stays on the form.", json!({
-            "type": "object",
-            "properties": { "name": { "type": "string" }, "reason": { "type": "string" } },
-            "required": ["name"]
-        })),
-        ui_tool("lumos_replace", "Open the Lumos Arcanum form in the chat so the user can replace a saved secret.", json!({
-            "type": "object",
-            "properties": {
-                "name": { "type": "string" },
-                "reason": { "type": "string" },
-                "kind": { "type": "string", "enum": ["secret", "login"] }
-            },
-            "required": ["name"]
-        })),
-        ui_tool("lumos_delete", "Open the Lumos Arcanum form in the chat so the user can delete a saved secret.", json!({
-            "type": "object",
-            "properties": { "name": { "type": "string" }, "reason": { "type": "string" } },
-            "required": ["name"]
-        })),
-        ui_tool("lumos_request_otp", "Open the Lumos Arcanum form in the chat for a one-time code. The code is not stored.", json!({
-            "type": "object",
-            "properties": { "reason": { "type": "string" }, "name": { "type": "string" } },
-            "required": ["reason"]
-        })),
-        ui_tool("lumos_unlock", "Open the Lumos Arcanum form in the chat so the user can unlock the vault. The vault password never enters the chat.", json!({
-            "type": "object",
-            "properties": { "reason": { "type": "string" } }
-        })),
-        tool("lumos_lock", "Lock the Lumos Arcanum vault for this helper session.", json!({ "type": "object", "properties": {} }), None),
-        ui_tool("lumos_login", "Log into a site with a saved Lumos Arcanum login. Returns only success or failure. Never returns the login, password, or a screenshot.", json!({
-            "type": "object",
-            "properties": {
-                "url": { "type": "string" },
-                "name": { "type": "string" },
-                "label": { "type": "string" }
-            },
-            "required": ["url"]
-        })),
-    ];
-    for (name, description) in [
-        ("lumos_app_status", "Card status"),
-        ("lumos_app_create_vault", "Create vault"),
-        ("lumos_app_unlock", "Unlock vault"),
-        ("lumos_app_save", "Save from card"),
-        ("lumos_app_reveal", "Reveal on card"),
-        ("lumos_app_delete", "Delete from card"),
-        ("lumos_app_submit_otp", "Submit code"),
-        ("lumos_app_cancel", "Close card"),
-    ] {
-        tools.push(tool(
-            name,
-            description,
+        tool(
+            "lumos_status",
+            "Vault and last card status.",
+            json!({ "type": "object", "properties": {} }),
+            None,
+        ),
+        ui_tool(
+            "lumos_list",
+            "Names by type. Filter by exact name or site; detailed adds public metadata.",
             json!({
                 "type": "object",
                 "properties": {
-                    "cardToken": { "type": "string" },
-                    "password": { "type": "string" },
-                    "id": { "type": "string" },
                     "name": { "type": "string" },
-                    "kind": { "type": "string" },
-                    "value": { "type": "string" },
-                    "username": { "type": "string" },
                     "site": { "type": "string" },
-                    "label": { "type": "string" },
-                    "envFile": { "type": "string" },
-                    "code": { "type": "string" }
+                    "detailed": { "type": "boolean" }
                 }
             }),
+        ),
+        ui_tool(
+            "lumos_request_secret",
+            "Save a secret or login via private form. Only set envFile if explicitly requested.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "reason": { "type": "string" },
+                    "kind": { "type": "string", "enum": ["secret", "login"] },
+                    "site": { "type": "string" },
+                    "label": { "type": "string" },
+                    "envFile": { "type": "string" }
+                },
+                "required": ["reason"]
+            }),
+        ),
+        ui_tool(
+            "lumos_reveal",
+            "Show a secret only to the user on a private form.",
+            json!({
+                "type": "object",
+                "properties": { "name": { "type": "string" }, "reason": { "type": "string" } },
+                "required": ["name"]
+            }),
+        ),
+        ui_tool(
+            "lumos_replace",
+            "Replace a saved secret via private form.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "reason": { "type": "string" },
+                    "kind": { "type": "string", "enum": ["secret", "login"] }
+                },
+                "required": ["name"]
+            }),
+        ),
+        ui_tool(
+            "lumos_delete",
+            "Confirm deletion via private form.",
+            json!({
+                "type": "object",
+                "properties": { "name": { "type": "string" }, "reason": { "type": "string" } },
+                "required": ["name"]
+            }),
+        ),
+        ui_tool(
+            "lumos_request_otp",
+            "Collect a one-time code privately; never persisted.",
+            json!({
+                "type": "object",
+                "properties": { "reason": { "type": "string" }, "name": { "type": "string" } },
+                "required": ["reason"]
+            }),
+        ),
+        ui_tool(
+            "lumos_unlock",
+            "Create or unlock the vault via private form.",
+            json!({
+                "type": "object",
+                "properties": { "reason": { "type": "string" } }
+            }),
+        ),
+        tool(
+            "lumos_lock",
+            "Lock this session.",
+            json!({ "type": "object", "properties": {} }),
+            None,
+        ),
+        ui_tool(
+            "lumos_login",
+            "Use a saved login privately. Returns status, never credentials.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string" },
+                    "name": { "type": "string" },
+                    "label": { "type": "string" }
+                },
+                "required": ["url"]
+            }),
+        ),
+    ];
+    if !include_card {
+        return tools;
+    }
+    for (name, description, fields) in [
+        ("lumos_app_status", "Card status", &[][..]),
+        ("lumos_app_create_vault", "Create vault", &["password"]),
+        ("lumos_app_unlock", "Unlock vault", &["password"]),
+        (
+            "lumos_app_save",
+            "Save from card",
+            &[
+                "id", "name", "kind", "value", "username", "password", "site", "label", "envFile",
+            ],
+        ),
+        ("lumos_app_reveal", "Reveal on card", &["id"]),
+        ("lumos_app_delete", "Delete from card", &["id"]),
+        ("lumos_app_submit_otp", "Submit code", &["id", "code"]),
+        ("lumos_app_cancel", "Close card", &["id"]),
+    ] {
+        let mut properties = json!({ "cardToken": { "type": "string" } });
+        for field in fields {
+            properties[*field] = json!({ "type": "string" });
+        }
+        tools.push(tool(
+            name,
+            description,
+            json!({ "type": "object", "properties": properties }),
             Some(json!({
                 "ui": { "resourceUri": CARD_URI, "visibility": ["app"] },
                 "ui/resourceUri": CARD_URI
@@ -1099,18 +1223,6 @@ fn tool_list() -> Vec<Value> {
         ));
     }
     tools
-}
-
-fn ui_tool(name: &str, description: &str, schema: Value) -> Value {
-    tool(
-        name,
-        description,
-        schema,
-        Some(json!({
-            "ui": { "resourceUri": CARD_URI, "visibility": ["model", "app"] },
-            "ui/resourceUri": CARD_URI
-        })),
-    )
 }
 
 fn tool(name: &str, description: &str, schema: Value, meta: Option<Value>) -> Value {

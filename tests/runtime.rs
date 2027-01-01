@@ -85,6 +85,47 @@ async fn two_sessions_do_not_share_unlock_or_pending_cards() {
 }
 
 #[tokio::test]
+async fn compact_and_detailed_lists_filter_logins_without_credentials() {
+    let _home = IsolatedHome::new();
+    let session = Session::new();
+    session.create("correct horse").await.unwrap();
+    for (name, site) in [("one", "Example.org"), ("two", "other.example.org")] {
+        let req = session
+            .open_request(json!({"mode":"save","name":name,"site":site,"kind":"login"}))
+            .await
+            .unwrap();
+        session
+            .save_from_card(
+                req["id"].as_str().unwrap(),
+                &json!({"username":"private-user","password":"private-password"}),
+            )
+            .await
+            .unwrap();
+    }
+    session.lock().await;
+    assert!(session.public_listing(None, None, false).await.is_err());
+    session.unlock("correct horse").await.unwrap();
+    let site = Some("https://example.org/login");
+    assert_eq!(
+        session.public_listing(None, site, false).await.unwrap(),
+        json!({"login":["one"],"secret":[]})
+    );
+    assert_eq!(
+        session
+            .public_listing(Some("two"), site, true)
+            .await
+            .unwrap(),
+        json!({"items":[]})
+    );
+    let details = session
+        .public_listing(Some("one"), site, true)
+        .await
+        .unwrap();
+    assert_eq!(details["items"][0]["hasUsername"], true);
+    assert!(!details.to_string().contains("private-"));
+}
+
+#[tokio::test]
 async fn fallback_page_requires_the_open_token_and_keeps_secrets_off_status() {
     let _home = IsolatedHome::new();
     let session = Session::new();
@@ -115,6 +156,7 @@ async fn fallback_page_requires_the_open_token_and_keeps_secrets_off_status() {
     assert!(cookie.contains("lumos="));
     let html = page.text().await.unwrap();
     assert!(html.contains("Lumos Arcanum"));
+    assert!(!html.contains("window.LumosMcp={"));
     assert!(!html.contains("dummy-test-value"));
     let page_token = card_token_from(&html);
     assert_eq!(page_token, card_token);
